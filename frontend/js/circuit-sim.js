@@ -12,7 +12,7 @@ export const OP_CODES = {
   sub: { s: 0b0110, m: 0, cn_bar: 0, invert_b: true, label: '减法 A − B' },
 }
 
-/** 7485：A≠B 时忽略级联；A=B 时输出跟随 I(A<B)/I(A=B)/I(A>B)。 */
+/** TI SDLS123 功能表：相等时须处理全部八种级联输入。 */
 export function simulate7485(input = {}) {
   const a = clamp(input.A ?? 0, 0, 15)
   const b = clamp(input.B ?? 0, 0, 15)
@@ -22,14 +22,30 @@ export function simulate7485(input = {}) {
   let gt = 0, eq = 0, lt = 0
   if (a > b) gt = 1
   else if (a < b) lt = 1
-  else { gt = i_gt; eq = i_eq; lt = i_lt }
+  else if (i_eq) eq = 1
+  else if (i_gt === i_lt) { gt = 1 - i_gt; lt = 1 - i_lt }
+  else { gt = i_gt; lt = i_lt }
   return {
     chip: '7485', a, b, i_lt, i_eq, i_gt, gt, eq, lt,
     a_bits: bits4(a).join(''), b_bits: bits4(b).join(''),
-    // 级联输入全 0 时三路输出都为低（7485 单片不会这样接），不能误报 A<B。
-    relation: gt ? 'A>B' : eq ? 'A=B' : lt ? 'A<B' : '无有效输出',
+    relation: gt && lt ? '非互斥输出' : gt ? 'A>B' : eq ? 'A=B' : lt ? 'A<B' : '无有效输出',
     bits: bits4(a),
   }
+}
+
+/** TI SDLS136 Table 2，正逻辑数据。Cn 为低有效输入；逻辑模式忽略 Cn。 */
+export function evaluate181(a, b, s, m, cn) {
+  a &= MASK4; b &= MASK4; s &= MASK4
+  const na = (~a) & MASK4, nb = (~b) & MASK4
+  const logic = [na, ~(a | b), na & b, 0, ~(a & b), nb, a ^ b, a & nb,
+    na | b, ~(a ^ b), b, a & b, MASK4, a | nb, a | b, a]
+  const operands = [[a, 0], [a | b, 0], [a | nb, 0], [MASK4, 0],
+    [a, a & nb], [a | b, a & nb], [a, nb], [a & nb, MASK4],
+    [a, a & b], [a, b], [a | nb, a & b], [a & b, MASK4],
+    [a, a], [a | b, a], [a | nb, a], [a, MASK4]]
+  const total = operands[s][0] + operands[s][1] + (cn === 0 ? 1 : 0)
+  const f = (m ? logic[s] : total) & MASK4
+  return { f, cn4: total > MASK4 ? 0 : 1, zero: f === 0 ? 1 : 0, a_eq_b: f === MASK4 ? 1 : 0 }
 }
 
 /** 74181 + 7400：S/M/Cn̄ 由 OP 译码，减法在芯片内部是 A + B̄ + 1。 */

@@ -1,5 +1,23 @@
 # 中央处理器课程学习系统接口契约
 
+## 自由电路作品（2026-12-02，SPEC-009 配套学习区）
+
+以下路径均以 `/api/v1` 为前缀，使用统一会话、Origin、CSRF、`data/request_id` 和错误信封。作品仅属于当前用户，无课程成绩、提交或评测副作用。
+
+| 方法与路径 | 输入 | 响应 |
+|---|---|---|
+| GET `/circuit-projects` | 无 | 当前用户最近更新的作品摘要数组，最多 30 项 |
+| POST `/circuit-projects` | `{title,document}` | 201，作品详情，revision=1 |
+| GET `/circuit-projects/{id}` | 无 | 自己的作品详情 |
+| PUT `/circuit-projects/{id}` | `{title,document,revision}` | 更新详情，revision 加一；旧 revision 为 409 REVISION_CONFLICT |
+| DELETE `/circuit-projects/{id}` | `{revision}` | `{deleted:true}`；版本冲突为 409 |
+
+摘要为 `{id,title,revision,created_at,updated_at}`；详情增加 `document`。他人作品及不存在的作品统一 404。标题 trim 后 1—80 字，单账号 30 件，满额 409 PROJECT_LIMIT；请求体超过 256 KiB 为 413 FILE_TOO_LARGE。旧版本删除同样返回 409，禁止静默覆盖或删掉他人后续修改。
+
+`document={schema_version:1,components:[{id,type,x,y,label,params}],wires:[{id,from,to}]}`。器件最多 128、导线最多 512；ID 仅 1—64 位 ASCII 字母/数字/下划线/连字符，各自唯一。坐标为 0—12000 有限数，名称最长 80 字。端口身份为 `component_id:port_name`，按前后端共享的 `frontend/js/digital-catalog.json` 校验类型、方向与位宽；只能 out→in、同宽、每个输入一个驱动源。未知字段/元件/端口/参数、重复 ID、多重驱动、越界输入值均 400 VALIDATION_ERROR。
+
+SWITCH/CONST/LED 参数固定 `{width,value}`，width∈{1,2,3,4,8}，value 为该位宽内非负整数；ROM16X8/RAM16X8 参数固定 `{words:[16个0—255整数]}`，其余器件 params={}。布尔值不作为整数。只保存设计、输入和初始存储内容，不保存运行中的寄存器/RAM/波形，不接受用户脚本。操作入口与模型边界见 [数字电路实验室](DIGITAL_LAB.md)。
+
 版本0.6，需求设计已完成团队评审；框架探针可运行，SPEC-005主体实现已接入001/公共迁移，受控真实API链通过本地及CI；其他业务按各模块记录区分设计和运行。接口统一前缀 /api/v1。模块编号、实验逻辑及判分以PRD为准，持久化以DBD为准。005实际验证及阻塞见[SPEC-005实施记录](SPEC-005_IMPLEMENTATION.md)。
 
 ## 1 公共协议

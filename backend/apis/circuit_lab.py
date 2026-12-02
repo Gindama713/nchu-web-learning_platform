@@ -36,7 +36,7 @@ bp = Blueprint("circuit_lab", __name__)
 def evaluate_7485(a, b, i_lt=0, i_eq=1, i_gt=0):
     """7485 四级数值比较器。
 
-    A≠B 时级联输入被忽略；A=B 时输出直接跟随级联输入（实验台默认
+    A≠B 时级联输入被忽略；A=B 时按 TI SDLS123 全部八行求值（实验台默认
     I(A<B)=0, I(A=B)=1, I(A>B)=0，即单片工作时的相等状态）。
     """
     for name, value in (("a", a), ("b", b), ("i_lt", i_lt), ("i_eq", i_eq), ("i_gt", i_gt)):
@@ -47,15 +47,18 @@ def evaluate_7485(a, b, i_lt=0, i_eq=1, i_gt=0):
         gt, eq, lt = 1, 0, 0
     elif a < b:
         gt, eq, lt = 0, 0, 1
+    elif i_eq:
+        gt, eq, lt = 0, 1, 0
+    elif i_gt == i_lt:
+        gt, eq, lt = 1 - i_gt, 0, 1 - i_lt
     else:
-        gt, eq, lt = i_gt, i_eq, i_lt
+        gt, eq, lt = i_gt, 0, i_lt
     return {
         "a": a, "b": b,
         "a_bits": format(a, "04b"), "b_bits": format(b, "04b"),
         "i_lt": i_lt, "i_eq": i_eq, "i_gt": i_gt,
         "gt": gt, "eq": eq, "lt": lt,
-        # 级联输入全 0 时三路输出都为低（单片 7485 不会这样接），不能误报 A<B。
-        "relation": "A>B" if gt else "A=B" if eq else "A<B" if lt else "无有效输出",
+        "relation": "非互斥输出" if gt and lt else "A>B" if gt else "A=B" if eq else "A<B" if lt else "无有效输出",
         "bits": [((a >> bit) & 1) for bit in (3, 2, 1, 0)],
     }
 
@@ -133,11 +136,11 @@ def _build_7485():
                      "只有一路为高电平；两数相等时输出由级联输入决定。",
              "hint": "输入已变化，请重新运行并检查比较结果。"},
             {"title": "级联输入的作用",
-             "body": "保持 A=B，依次改变 I(A<B)、I(A=B)、I(A>B)，观察相等状态如何向低位传递。",
-             "hint": "A=B 时级联输入直接决定输出。"},
+             "body": "保持 A=B，改变级联输入，观察低位比较结果如何传递到高位。I(A=B)=1 优先输出相等。",
+             "hint": "特殊组合按芯片功能表输出；级联输入不保证互斥。"},
             {"title": "全组合自检",
-             "body": "任选一组 A、B 与级联输入，与右侧真值表逐行核对，确认三种关系互斥且完备。",
-             "hint": "任意输入下 gt / eq / lt 恰好一个为 1。"},
+             "body": "任选一组 A、B 与级联输入，对照芯片功能表核对结果；非规范级联输入可能产生双高或全低输出。",
+             "hint": "规范单片连接 0/1/0 时三种关系互斥。"},
         ],
         "cases": [
             {"id": "c1", "name": "A=9, B=3", "inputs": {"A": 9, "B": 3, "I_LT": 0, "I_EQ": 1, "I_GT": 0},
@@ -211,8 +214,8 @@ def _build_74181():
             {"label": "A[3:0]", "key": "A", "type": "numeric", "hint": "0—15"},
             {"label": "B[3:0]", "key": "B", "type": "numeric", "hint": "0—15"},
             {"label": "S3S2S1S0", "key": "S", "type": "text"},
-            {"label": "M（模式）", "key": "M", "type": "toggle"},
-            {"label": "Cn̄（进位输入）", "key": "Cn", "type": "toggle"},
+            {"label": "M（模式）", "key": "M", "type": "readonly", "output_key": "m", "hint": "由运算译码"},
+            {"label": "Cn̄（进位输入）", "key": "Cn", "type": "readonly", "output_key": "cn_bar", "hint": "由运算译码"},
             {"label": "运算", "key": "OP", "type": "choice", "options": ["add", "sub"]},
         ],
         "outputs": [

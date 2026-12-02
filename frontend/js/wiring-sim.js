@@ -54,7 +54,7 @@ const ALU_OPS = [
 
 const SOURCES = ['SWITCH', 'CONST', 'CLOCK', 'RESET', 'ENABLE']
 
-function componentOutputs(comp, inputs, state) {
+export function componentOutputs(comp, inputs, state) {
   const type = comp.type
   if (type === 'SWITCH') return { OUT: inputs.OUT }
   if (type === 'CONST') return { OUT: comp.params?.value ?? 0 }

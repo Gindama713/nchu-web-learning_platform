@@ -516,7 +516,7 @@ export const CircuitLabView = {
                   :class="{ on: inputs[row.key] === 1 }" :aria-label="row.label"
                   @click="onControl(row, inputs[row.key] === 1 ? 0 : 1)">
                   {{ inputs[row.key] === 1 ? '1' : '0' }}</button>
-                <span v-else class="clab-mono">{{ output.s3s2s1s0 }}</span>
+                <span v-else class="clab-mono">{{ output[row.output_key || 's3s2s1s0'] }}</span>
               </td>
               <td class="clab-hint-cell">{{ row.hint || (inputs[row.key] ?? '—') }}</td>
             </tr>

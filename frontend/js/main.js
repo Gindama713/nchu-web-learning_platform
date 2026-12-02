@@ -14,6 +14,7 @@ import { RecommendationView } from './recommendation-view.js'
 import { DemoView } from './demo-view.js'
 import { AluView } from './alu-view.js'
 import { CircuitLabView } from './circuit-lab-view.js'
+import { DigitalLabView } from './digital-lab-view.js'
 import { KnowledgeGraphView } from './knowledge-graph-view.js'
 import { RecognitionView } from './recognition-view.js'
 import { WarningView } from './warning-view.js'
@@ -37,6 +38,7 @@ import '../styles/qa.css'
 import '../styles/demos.css'
 import '../styles/alu.css'
 import '../styles/circuit-lab.css'
+import '../styles/digital-lab.css'
 import '../styles/graph.css'
 import '../styles/recognition.css'
 import '../styles/warnings.css'
@@ -47,7 +49,7 @@ import '../styles/wiring-stats.css'
 import '../styles/poll.css'
 
 createApp({
-  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
+  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, DigitalLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
   setup() {
     const user = ref(null)
     const practiceEntry = ref(null)
@@ -1332,6 +1334,8 @@ createApp({
         </template>
 
         <template v-if="tab === 'lab' && user.role !== 'admin'">
+        <DigitalLabView :key="'digital-lab:' + user.id" :user="user" />
+        <details class="lab-legacy"><summary>课堂同步、课程实验与 Logisim 在线评测</summary>
         <CircuitLabView :key="'circuit-lab:' + user.id" :user="user" />
         <AluView :key="'alu:' + user.id" :user="user" />
         <DemoView v-if="user.role !== 'admin'" :key="'demo:' + user.id + ':' + user.role" :user="user" />
@@ -1339,6 +1343,7 @@ createApp({
         <GradingView v-if="user.role !== 'admin'" :key="'grading:' + user.id + ':' + user.role" :user="user" />
         <RecognitionView :key="'recog:' + user.id" :user="user" />
         <WiringView v-if="user.role !== 'admin'" :key="'wiring:' + user.id + ':' + user.role" :user="user" />
+        </details>
         </template>
 
         <template v-if="tab === 'assistant' && user.role !== 'admin'">

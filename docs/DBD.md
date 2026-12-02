@@ -1,5 +1,11 @@
 # 中央处理器课程学习系统数据库设计
 
+## 自由实验作品表（2026-12-02）
+
+迁移 `028_circuit_projects.sql` 增加 `circuit_project(id PK,owner_id FK→user,title,document_json,revision,created_at,updated_at)`。标题约束 1—80 字，revision 正整数、初始 1，owner_id/updated_at DESC 联合索引支持每人最近作品列表。JSON 为 APIC“自由电路作品”的已校验设计，不含运行快照或课程成绩。
+
+读写删除均按 owner_id 限定；创建在 BEGIN IMMEDIATE 内检查每账号 30 件上限，修改/删除在同一事务检查 revision 并记录 audit_event。冲突回滚，不覆盖已有设计；删除为用户明确触发的作品删除，课程/实验版本、成绩和连线提交均不受影响。本表沿用 SQLite 备份与维护流程，不改动已有迁移。详见 [数字电路实验室](DIGITAL_LAB.md)。
+
 版本0.6，需求设计已完成团队评审，数据库SQLite；本文为逻辑与约束设计，无建表代码。所有实体按PRD规格及APIC字段实现。每张未特别声明的业务表含id INTEGER主键、created_at TEXT UTC时间；可变表另含updated_at。FK表示外键，NN表示非空，UQ表示唯一，JSON为经应用验证结构后保存的TEXT，不用JSON代替核心外键关系。2026-11-08 补充第10周 schema（`user.class_name`、`gesture_hash`、`class_seat`、`attendance_seat`、`classroom`、`seat_swap_request`、`access_log`），六份主文档基线版本不变；2026-11-09 追加 026：手势图案改存 `attendance_task.gesture_hash`。
 
 ## 1 数据关系
