@@ -566,7 +566,7 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 
 | 接口 | 权限 | 说明 |
 |---|---|---|
-| POST /courses/{id}/assistant/ask | T/S | body `{question, student_id?, from?, to?}`。`question` 1—200 字符；`student_id` 只有教师可传，且必须为本课在读学生。`from/to` 必须成对、带时区、采用半开区间、跨度不超过366天且结束不晚于现在，优先于问题中的时间。成功 200；非法范围/字段 400；学生传 `student_id` 403；非本课成员或参数指定学生不属于本课 404 |
+| POST /courses/{id}/assistant/ask | T/S | body `{question, student_id?, from?, to?, lab_context?}`。`question` 1—200 字符；`student_id` 只有教师可传，且必须为本课在读学生。`from/to` 必须成对、带时区、采用半开区间、跨度不超过366天且结束不晚于现在，优先于问题中的时间。成功 200；非法范围/字段 400；学生传 `student_id` 403；非本课成员或参数指定学生不属于本课 404。上下文与请求大小见16.5 |
 
 响应 `data`：
 
@@ -577,10 +577,10 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 | facts[] | `{label,value,unit,note?,source}`。`source` 取 `010A / 010B / 011 / 014`，界面按它标出处 |
 | caveats[] | 数据源不可用或样本不足时的明确说明；有该字段就表示这部分没算 |
 | matches[] | 仅知识问答：`{knowledge_id,title,excerpt,similarity}`，top 3，`similarity` 6 位小数 |
-| actions[] | `{kind,label,payload}`，`kind` 取 `navigate`（切页签）、`practice`（去练习）、`warning_run`（生成预警批次）；助手只给按钮，执行仍走原接口 |
+| actions[] | `{kind,label,payload}`，`kind` 取 `navigate`（切页签）、`practice`（去练习）、`warning_run`（生成预警批次）、`ask`（澄清追问）、`open_lab`（打开指定实验）；助手只给按钮，执行仍走原接口 |
 | charts[] | 可选图表数据，0—2 张，见 16.4。没有可画的数据时是空数组，界面不画空占位 |
 | suggestions[] | 当前角色的追问建议 |
-| algorithm_version / window / source_until | `assistant-rules-v3`；window 含 `from/to/days/label/explicit`。默认最近28天，支持本周/这周、本月/这个月、最近N天（1—366）、`YYYY-MM-DD至YYYY-MM-DD`；自然日按上海时间，日期结束日包含全天并截到现在。本周从周一零点起。未指定范围的最近点名查询仅针对最新已结算任务，window 的 from/to/days 为 null；事实截止时刻为 source_until |
+| algorithm_version / window / source_until | `assistant-rules-v4`；window 含 `from/to/days/label/explicit`。默认最近28天，支持本周/这周、本月/这个月、最近N天（1—366）、`YYYY-MM-DD至YYYY-MM-DD`；自然日按上海时间，日期结束日包含全天并截到现在。本周从周一零点起。未指定范围的最近点名查询仅针对最新已结算任务，window 的 from/to/days 为 null；事实截止时刻为 source_until |
 
 教师问题中的完整学号未匹配到本课程有效学生时，返回 `intent=clarify`、标题“未找到该学生”，facts/charts 为空，不回退班级统计。重名选人动作的 payload 附原 from/to，前端选择后继续使用原区间。未支持的“昨天/上周”等时间表达返回400并提示可用格式，不静默改成28天。
 
@@ -623,7 +623,7 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 - **不越权**：学生忽略任何 `student_id`（直接 403），只按会话身份取数；教师传的 `student_id` 必须在本课在读名单内。
 - **不落库**：接口只读。反复提问不产生 `analysis_run`、不写审计业务表，课堂并发提问不会和考勤/投票抢写锁。
 - **动作不绕过校验**：`warning_run` 只是让前端调用原 `POST /courses/{id}/warning-runs`（带幂等键），助手本身没有写权限。
-- **不是大模型**：`algorithm_version=assistant-rules-v3`，意图靠固定关键词表，回答靠模板拼接。相似度、掌握度、到勤率都不是概率或预测。
+- **不是大模型**：`algorithm_version=assistant-rules-v4`，意图靠固定关键词表，回答靠模板拼接。相似度、掌握度、到勤率都不是概率或预测。
 
 ### 16.4 图表协议（charts[]）
 
@@ -644,3 +644,11 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 3. **每答最多 2 张**（`assistant_charts.MAX_CHARTS`），按调用方给的优先级截断，避免回答变成仪表盘。
 
 各意图的图表：`class_overview` 到勤环形 + 按周折线；`attendance` / `my_attendance` / `student_attendance` 到勤环形；`session_absence` 本次到课构成；`weak_knowledge` / `advice` / `my_progress` / `next_practice` 掌握度条形；`at_risk` 命中原因条形（一人可多条，不画环形以免总数被误读）；`class_scores` 各类平均分条形；`my_scores` 已评分百分比条形；`my_attempts` 对错环形 + 错题知识点条形；`knowledge_qa`、`clarify` 不出图。
+
+### 16.5 实验学习上下文（v4）
+
+可选 `lab_context={lesson_id?,document?,selected_component_id?}`。`lesson_id` 为实验目录中的12个标识之一，空串表示自由搭建；`document` 使用作品接口的 schema v1，最多128器件/512导线，逐项检查类型、位宽、单驱动、端口和存储内容。选中器件必须属于该文档。未知字段、客户端附加的成绩/仿真结果均400。整个请求最多256 KiB，超出413；其他鉴权、Origin、CSRF与时间范围约束沿用16.1。
+
+`intent=lab_assistance` 可附 `steps[]`、`diagnostics[]{component_id,port,message}`、`references[]{title,url?}`、`retrieval_algorithm=qa-tfidf-v1`；`open_lab` 动作 payload 为 `{lesson_id}`，仅打开对应实验。无足够匹配时 `intent=clarify`。原理与步骤来自共享实验指导；器件资料引用现有 TI 数据手册，RAM/CPU 明确为教学模型。诊断仅报告提问快照中确定的悬空端口和直接控制输入，不执行电路、不读取他人作品、不返回成绩。
+
+已发布知识检索每次先检查当前语料，按 SHA-256 内容版本复用现有不可变 TF-IDF 索引；变更/撤回后不使用旧内容。缓存只存课程语料索引，不存个人答案。前端问答由用户触发，切课/卸载取消请求；实验入口只消费一次，返回助手不会自动重复提问。

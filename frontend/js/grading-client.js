@@ -97,8 +97,8 @@ export class GradingClient {
       { reference_file_id: referenceFileId, negative_file_id: negativeFileId },
       { 'Idempotency-Key': crypto.randomUUID() })
   }
-  validationDetail(validationId) {
-    return this.request(`/test-suite-validations/${validationId}`).then(body => body.data)
+  validationDetail(validationId, options = {}) {
+    return this.request(`/test-suite-validations/${validationId}`, options).then(body => body.data)
   }
   publishSuite(suiteId, validationId) {
     return this.write(`/test-suites/${suiteId}/publish`, 'POST', { validation_id: validationId })
@@ -121,7 +121,7 @@ export class GradingClient {
   submissionRuns(submissionId, page = 1) {
     return this.request(`/submissions/${submissionId}/runs?page=${page}&page_size=20`)
   }
-  runDetail(runId) { return this.request(`/grading-runs/${runId}`).then(body => body.data) }
+  runDetail(runId, options = {}) { return this.request(`/grading-runs/${runId}`,options).then(body => body.data) }
 
   // ---------- 教师班级视图与重评 ----------
   courseSubmissions(courseId, { experimentId = '', status = '', page = 1 } = {}) {

@@ -147,7 +147,7 @@ class AssistantTest(TestCase):
         self.assertEqual(resolved["student_id"], self.other_id)
         self.assertEqual(resolved["window"]["from"], data["window"]["from"])
         self.assertEqual(resolved["window"]["to"], data["window"]["to"])
-        self.assertEqual(resolved["algorithm_version"], "assistant-rules-v3")
+        self.assertEqual(resolved["algorithm_version"], "assistant-rules-v4")
         db = connect(self.path)
         try:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM analysis_run").fetchone()[0], 0)

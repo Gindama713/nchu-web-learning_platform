@@ -1,6 +1,7 @@
 """Single Web process / bounded threads; real grader runs separately."""
 
 import os
+from contextlib import closing
 
 
 def main():
@@ -8,10 +9,15 @@ def main():
     from waitress import serve
 
     from backend.app import app
+    from backend.shared.db import connect
 
-    serve(app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")),
-          threads=int(os.environ.get("WEB_THREADS", "8")), max_request_body_size=128 * 1024 * 1024,
-          clear_untrusted_proxy_headers=True)
+    # Keep WAL alive while per-request connections open and close.
+    with closing(connect(app.config['DATABASE_PATH'])) as keeper:
+        keeper.execute('PRAGMA schema_version').fetchone()
+        serve(app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")),
+              threads=int(os.environ.get("WEB_THREADS", "8")), max_request_body_size=128 * 1024 * 1024,
+              connection_limit=512, backlog=512,
+              clear_untrusted_proxy_headers=True)
 
 
 if __name__ == "__main__":

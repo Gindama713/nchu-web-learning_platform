@@ -8,6 +8,8 @@
 
 数字电路扩展入口与操作说明见 [数字电路实验室](docs/DIGITAL_LAB.md)：12 个可编辑实验（含 RAM/ROM）、自由摆放接线、逻辑分析仪及账号作品保存。新增部署先应用数据库迁移 `028_circuit_projects.sql`，再构建前端。
 
+课堂体验、150会话容量、助手 v4 的原任务书对照和实测见 [课堂升级记录](docs/CLASSROOM_UPGRADE.md)。本次更新需停服执行既有 `db-upgrade` 启用WAL、保留FULL持久性，再构建前端；不增加运行依赖。构建后运行 `python scripts/verify_classroom_ui.py`（已安装Chrome/Edge及既有浏览器测试依赖），运行 `python scripts/verify_classroom_load.py` 进行临时合成课程的150会话真实HTTP压测。输出在忽略目录 `test-tmp/classroom-upgrade/`，不使用真实学生数据，不替代正式课堂验收。
+
 | 任务书指定文件 | 本项目路径 | 内容 |
 |---|---|---|
 | PRD.md | [docs/PRD.md](docs/PRD.md) | 范围、模块规格、业务规则、验收标准 |

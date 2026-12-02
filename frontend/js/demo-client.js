@@ -81,9 +81,9 @@ export class DemoClient {
   }
 
   // afterRevision 交给服务端判定增量；前端用它决定是否重绘。
-  session(demoId, afterRevision = null) {
+  session(demoId, afterRevision = null, options = {}) {
     const suffix = Number.isInteger(afterRevision) ? `?after_revision=${afterRevision}` : ''
-    return this.request(`/demo-sessions/${demoId}${suffix}`).then(content => content.data)
+    return this.request(`/demo-sessions/${demoId}${suffix}`, options).then(content => content.data)
   }
 
   advance(demoId, revision, action) {

@@ -1,4 +1,4 @@
-import { h, nextTick, ref, watch } from 'vue'
+import { h, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import { AssistantClient } from './assistant-client.js'
 import { chartColorOf, chartNode, donutChart, lineChart, rankChart } from './charts.js'
@@ -80,8 +80,9 @@ export const AssistantView = {
   props: {
     user: { type: Object, required: true },
     courseId: { type: Number, default: 0 },
+    entry: { type: Object, default: null },
   },
-  emits: ['action'],
+  emits: ['action','entry-consumed'],
   setup(props, { emit }) {
     const api = new AssistantClient(props.user)
     const teacher = props.user.role === 'teacher'
@@ -92,6 +93,8 @@ export const AssistantView = {
     const error = ref('')
     const suggestions = ref(defaults)
     const listNode = ref(null)
+    const labContext=ref(null)
+    let controller=null,disposed=false
     // 多轮指代：教师问过某个学生后，下一句「他考得怎么样」直接接上。
     const lastStudent = ref(null)
     const PRONOUN = /(他|她|该生|这个学生|这位同学|刚才那位|这名学生|那名学生|那位同学|此人)/
@@ -110,14 +113,16 @@ export const AssistantView = {
     }
     messages.value = [welcome()]
 
-    function scrollDown() {
+    function scrollDown(start = false) {
       nextTick(() => {
         const node = listNode.value
-        if (node) node.scrollTop = node.scrollHeight
+        if (node) node.scrollTop = start&&node.lastElementChild
+          ? node.scrollTop+node.lastElementChild.getBoundingClientRect().top-node.getBoundingClientRect().top-12
+          : node.scrollHeight
       })
     }
 
-    async function send(text, range = null) {
+    async function send(text, range = null, context = labContext.value) {
       const value = String(text ?? '').trim()
       if (!value || busy.value) return
       error.value = ''
@@ -125,26 +130,27 @@ export const AssistantView = {
         error.value = '先在「课程与通知」里选一门课，再提问。'
         return
       }
-      messages.value.push({ role: 'user', text: value })
+      messages.value=[...messages.value.slice(-19),{ role: 'user', text: value }]
       question.value = ''
       busy.value = true
       scrollDown()
       const epoch = props.courseId
+      controller=new globalThis.AbortController()
       const contextId = teacher && lastStudent.value && PRONOUN.test(value.replace(/其他|他人|他们|她们/g, ''))
         ? lastStudent.value.id : null
       try {
-        const data = await api.ask(epoch, value, contextId, range)
-        if (props.courseId !== epoch) return
+        const data = await api.ask(epoch, value, contextId, range, context, controller.signal)
+        if (disposed || props.courseId !== epoch) return
         if (data.student) lastStudent.value = data.student
         else if (data.intent === 'clarify') lastStudent.value = null
         messages.value.push({ role: 'assistant', card: data })
         if (Array.isArray(data.suggestions) && data.suggestions.length) suggestions.value = data.suggestions
       } catch (failure) {
-        if (props.courseId !== epoch) return
+        if (disposed || failure.name==='AbortError' || props.courseId !== epoch) return
         error.value = failure.message || '提问失败，请重试。'
       } finally {
-        if (props.courseId === epoch) busy.value = false
-        scrollDown()
+        if (!disposed && props.courseId === epoch) busy.value = false
+        scrollDown(true)
       }
     }
 
@@ -157,6 +163,7 @@ export const AssistantView = {
     }
 
     watch(() => props.courseId, () => {
+      controller?.abort();labContext.value=null
       messages.value = [welcome()]
       suggestions.value = defaults
       question.value = ''
@@ -164,6 +171,12 @@ export const AssistantView = {
       busy.value = false
       lastStudent.value = null
     })
+    watch(()=>props.entry,entry=>{
+      if(!entry)return
+      labContext.value=entry.lab_context??null
+      if(entry.question){send(entry.question,null,labContext.value);emit('entry-consumed')}
+    },{immediate:true})
+    onUnmounted(()=>{disposed=true;controller?.abort()})
 
     function cardNode(card) {
       if (!card) return h('p', {}, '（没有拿到回答，请重试）')
@@ -181,6 +194,12 @@ export const AssistantView = {
       return h('div', { class: 'assistant-card' }, [
         h('h3', {}, card.title || '回答'),
         h('p', { class: 'assistant-answer' }, card.answer || ''),
+        (card.steps??[]).length>0&&h('ol',{class:'assistant-steps'},card.steps.map((text,index)=>h('li',{key:index},text))),
+        (card.diagnostics??[]).length>0&&h('div',{class:'assistant-diagnostics'},[
+          h('h4',{},'当前接线检查'),h('ul',{},card.diagnostics.map((item,index)=>h('li',{key:index},item.message))),
+        ]),
+        (card.references??[]).length>0&&h('ul',{class:'assistant-references'},card.references.map((item,index)=>h('li',{key:index},
+          item.url&&/^https:\/\/www\.ti\.com\//.test(item.url)?h('a',{href:item.url,target:'_blank',rel:'noopener noreferrer'},item.title):item.title))),
         charts.length > 0 && h('div', { class: 'assistant-charts' }, charts),
         facts.length > 0 && h('dl', { class: 'assistant-facts' }, facts),
         (card.caveats ?? []).length > 0 && h('ul', { class: 'assistant-caveats' },
@@ -239,7 +258,7 @@ export const AssistantView = {
             h('button', { type: 'submit', disabled: busy.value }, busy.value ? '思考中…' : '提问'),
           ]),
           h('p', { class: 'assistant-note' },
-            '回答只引用本课程已记录的统计和已发布知识点；数据不足时会明确说明，不编造数字，也不自动改成绩。'),
+            '回答引用本课真实统计、已发布知识或标明来源的实验资料。接线检查基于提问时的设计快照，不代表仿真通过，不自动修改成绩。'),
     ])
   },
 }

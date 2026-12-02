@@ -64,3 +64,7 @@
   .assistant-log { max-height: 60vh; padding: 10px; }
   .assistant-form { display: grid; }
 }
+.assistant-steps,.assistant-diagnostics ul,.assistant-references {padding-left:22px;font-size:13px;line-height:1.8;}
+.assistant-diagnostics {padding:10px 14px;background:#fff8e8;border-radius:8px;}
+.assistant-diagnostics h4 {margin:0 0 6px;}
+.assistant-references a {color:var(--primary);}

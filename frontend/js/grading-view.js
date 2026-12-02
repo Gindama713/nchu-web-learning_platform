@@ -3,6 +3,7 @@
 import { h, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { GradingClient, profilePayload, runStatusText, terminalStatuses } from './grading-client.js'
 import { profileFields, caseFields } from './grading-editor.js'
+import { createPoller } from './polling.js'
 
 const emptyProfile = () => ({ topCircuit: 'alu8',
   portSchemaText: '{"inputs":{"A":8,"B":8},"outputs":{"Y":8}}',
@@ -46,10 +47,11 @@ export const GradingView = {
     const entry = ref(null)
     const studentSubmission = ref(null)
     const studentRun = ref(null)
-    let pollTimer = 0
+    let poller = null
+    let disposed = false
 
     function stopPolling() {
-      if (pollTimer) { globalThis.clearTimeout(pollTimer); pollTimer = 0 }
+      poller?.stop();poller=null
     }
 
     function run(action, success = '') {
@@ -156,14 +158,16 @@ export const GradingView = {
 
     function pollValidation() {
       stopPolling()
-      const tick = async () => {
-        try {
-          validation.value = await api.validationDetail(validation.value.id)
-          if (['passed', 'failed', 'system_error'].includes(validation.value.status)) return
-        } catch { /* 下轮重试 */ }
-        pollTimer = globalThis.setTimeout(tick, 2000)
-      }
-      pollTimer = globalThis.setTimeout(tick, 2000)
+      if(disposed)return
+      const id=validation.value.id
+      const waiter=createPoller(async signal=>{
+        const next=await api.validationDetail(id,{signal})
+        if(signal.aborted)return false
+        validation.value=next
+        if(['passed','failed','system_error'].includes(next.status))waiter.stop()
+        return true
+      },{base:2000,max:10000,onError:(_failure,paused)=>{if(paused)error.value='验证结果更新已暂停，请手动刷新。'}})
+      poller=waiter;waiter.start()
     }
 
     async function publishSuite() {
@@ -215,14 +219,15 @@ export const GradingView = {
 
     function pollRun(runId) {
       stopPolling()
-      const tick = async () => {
-        try {
-          studentRun.value = await api.runDetail(runId)
-          if (terminalStatuses.includes(studentRun.value.status)) return
-        } catch { /* 下轮重试 */ }
-        pollTimer = globalThis.setTimeout(tick, 2000)
-      }
-      pollTimer = globalThis.setTimeout(tick, 2000)
+      if(disposed)return
+      const waiter=createPoller(async signal=>{
+        const next=await api.runDetail(runId,{signal})
+        if(signal.aborted)return false
+        studentRun.value=next
+        if(terminalStatuses.includes(next.status))waiter.stop()
+        return true
+      },{base:2000,max:10000,onError:(_failure,paused)=>{if(paused)error.value='评测结果更新已暂停，请手动刷新。'}})
+      poller=waiter;waiter.start()
     }
 
     async function refreshSubmission() {
@@ -403,6 +408,7 @@ export const GradingView = {
       run(boot)
     })
     onUnmounted(() => {
+      disposed=true
       document.removeEventListener('cpu-experiment-open', onExperimentOpen)
       stopPolling()
     })

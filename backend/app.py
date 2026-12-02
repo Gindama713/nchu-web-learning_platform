@@ -1,6 +1,7 @@
 """Flask entry point. Business blueprints own their routes and tables."""
 
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -11,6 +12,7 @@ import click
 from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
+from werkzeug.utils import safe_join
 
 from backend.apis import (
     alu,
@@ -276,7 +278,19 @@ def serve_frontend(app):
 
     @app.get("/assets/<path:name>")
     def frontend_asset(name):
-        return send_from_directory(dist / "assets", name)
+        compressed = safe_join(str(dist / 'assets'),name+'.gz')
+        use_gzip = request.accept_encodings.quality('gzip')>0 and compressed and Path(compressed).is_file()
+        response = send_from_directory(dist/'assets',name+'.gz' if use_gzip else name,
+                                       mimetype='text/javascript' if name.endswith('.js') else 'text/css' if name.endswith('.css') else None)
+        response.vary.add('Accept-Encoding')
+        if use_gzip:
+            response.headers['Content-Encoding']='gzip'
+        if re.fullmatch(r'.+-[A-Za-z0-9_-]{8}\.(js|css)',name):
+            response.cache_control.no_cache=False
+            response.cache_control.public=True
+            response.cache_control.max_age=31536000
+            response.cache_control.immutable=True
+        return response
 
     @app.get("/favicon.ico")
     def frontend_favicon():

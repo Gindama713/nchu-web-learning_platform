@@ -146,6 +146,9 @@ def migrate(path):
                 db.executescript("BEGIN IMMEDIATE;\n" + sql + "\nINSERT INTO schema_migration "
                                  "(version,applied_at,checksum) VALUES "
                                  f"('{migration.stem}',strftime('%Y-%m-%dT%H:%M:%fZ','now'),'{checksum}');\nCOMMIT;")
+        # Classroom readers must not queue behind session/project writes.
+        # Retain FULL synchronous durability; configure once at startup.
+        db.execute("PRAGMA journal_mode=WAL")
     finally:
         db.close()
 

@@ -3,6 +3,8 @@ import { apiRequest, readApi } from './api.js'
 import { catalog, makeComponent, portsOf, allPorts, validateBoard, connectPins,
   initialRuntime, settle, tickCircuit, copyBoard, known, pinLabel } from './digital-circuit.js'
 import { lessons, loadStep } from './digital-lessons.js'
+import { anchoredZoom, fitRegion } from './canvas-view.js'
+import { DigitalSymbol, orthogonalWire } from './digital-symbols.js'
 
 const emptyBoard = () => ({ schema_version: 1, components: [], wires: [] })
 const uid = prefix => `${prefix}-${globalThis.crypto.randomUUID()}`
@@ -11,8 +13,10 @@ const sizeOf = comp => ({ width: 220, height: Math.max(124, 96 + 26 * Math.max(
 const format = (value, width = 1) => known(value) ? width === 1 ? String(value) : `0x${value.toString(16).toUpperCase().padStart(Math.ceil(width / 4), '0')}` : value ?? 'Z'
 
 export const DigitalLabView = {
-  props: { user: { type: Object, required: true } },
-  setup(props) {
+  components:{DigitalSymbol},
+  props: { user: { type: Object, required: true }, courseId:{type:Number,default:0} },
+  emits:['ask'],
+  setup(props,{emit}) {
     const board = ref(emptyBoard()), runtime = ref(initialRuntime(board.value))
     const evaluated = ref(settle(board.value, runtime.value))
     const lessonId = ref(''), stepIndex = ref(0), selected = ref(''), selectedWire = ref(''), pending = ref('')
@@ -22,6 +26,9 @@ export const DigitalLabView = {
     const running = ref(false), hz = ref(1), history = ref([]), future = ref([]), samples = ref([]), watched = ref([])
     const progress = ref({}), showLibrary = ref(true), memoryText = ref('')
     const pointer = ref({ x: 0, y: 0 })
+    const shareUrl = ref('')
+    const touches = new Map()
+    let pan = null, pinch = null
     let timer = null, drag = null, initialized = false
     const draftKey = `cpu-digital-draft:v1:${props.user.id}`
     const progressKey = `cpu-digital-progress:v1:${props.user.id}`
@@ -29,6 +36,12 @@ export const DigitalLabView = {
     const step = computed(() => lesson.value?.steps[stepIndex.value])
     const selectedComp = computed(() => board.value.components.find(c => c.id === selected.value))
     const pins = computed(() => allPorts(board.value))
+    const positions = computed(() => new Map(board.value.components.flatMap(comp => ['in','out'].flatMap(direction =>
+      portsOf(comp).filter(pin=>pin.direction===direction).map((pin,index)=>[pin.id,{x:comp.x+(direction==='out'?220:0),y:comp.y+72+index*26}])))))
+    const wireInfo = computed(()=>{
+      const wire=board.value.wires.find(w=>w.id===selectedWire.value)
+      return wire?{...wire,width:pins.value.get(wire.from).width}:null
+    })
     const bounds = computed(() => ({ width: Math.max(1100, ...board.value.components.map(c => c.x + 320)),
       height: Math.max(640, ...board.value.components.map(c => c.y + sizeOf(c).height + 100)) }))
     const sourceComponents = computed(() => board.value.components.filter(c => c.type === 'SWITCH'))
@@ -86,8 +99,81 @@ export const DigitalLabView = {
       return !dirty.value || globalThis.confirm('当前电路尚未保存到作品。确定替换吗？可先取消并保存或导出。')
     }
     function fit() {
-      zoom.value = Math.max(0.18, Math.min(1, ((viewport.value?.clientWidth ?? 900) - 24) / bounds.value.width))
-      if (viewport.value) { viewport.value.scrollLeft = 0; viewport.value.scrollTop = 0 }
+      const nodes=board.value.components
+      const x=Math.max(0,Math.min(...nodes.map(c=>c.x))-40),y=Math.max(0,Math.min(...nodes.map(c=>c.y))-40)
+      const box=nodes.length?{x,y,width:Math.max(...nodes.map(c=>c.x+220))+40-x,
+        height:Math.max(...nodes.map(c=>c.y+sizeOf(c).height))+40-y}:{x:0,y:0,width:600,height:420}
+      applyView(fitRegion(box,viewport.value?.clientWidth??900,viewport.value?.clientHeight??600))
+    }
+    function applyView(view) {
+      zoom.value=view.zoom
+      nextTick(()=>{if(viewport.value){viewport.value.scrollLeft=view.left;viewport.value.scrollTop=view.top}})
+    }
+    function changeZoom(target,anchor=null) {
+      const el=viewport.value
+      if(!el)return
+      applyView(anchoredZoom({zoom:zoom.value,left:el.scrollLeft,top:el.scrollTop},target,anchor??{x:el.clientWidth/2,y:el.clientHeight/2}))
+    }
+    function zoomWheel(event) {
+      if(!event.ctrlKey&&!event.metaKey)return
+      event.preventDefault()
+      const box=viewport.value.getBoundingClientRect()
+      changeZoom(zoom.value*Math.exp(-event.deltaY*.002),{x:event.clientX-box.left,y:event.clientY-box.top})
+    }
+    function focusComponent(id=selected.value) {
+      const comp=board.value.components.find(c=>c.id===id)
+      if(!comp||!viewport.value)return
+      selectComp(comp)
+      applyView(fitRegion({x:comp.x-35,y:comp.y-35,width:290,height:sizeOf(comp).height+70},viewport.value.clientWidth,viewport.value.clientHeight))
+    }
+    function focusWire() {
+      if(!wireInfo.value||!viewport.value)return
+      const a=portPosition(wireInfo.value.from),b=portPosition(wireInfo.value.to)
+      applyView(fitRegion({x:Math.min(a.x,b.x)-50,y:Math.min(a.y,b.y)-60,width:Math.abs(a.x-b.x)+100,height:Math.abs(a.y-b.y)+120},viewport.value.clientWidth,viewport.value.clientHeight))
+    }
+    function pointerTrack(event) {
+      if(event.pointerType!=='touch')return
+      touches.set(event.pointerId,{x:event.clientX,y:event.clientY})
+      if(touches.size===2){
+        for(const id of touches.keys())svg.value.setPointerCapture(id)
+        dragEnd();pan=null
+        const [a,b]=[...touches.values()],rect=viewport.value.getBoundingClientRect()
+        pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:zoom.value,left:viewport.value.scrollLeft,top:viewport.value.scrollTop,
+          x:(a.x+b.x)/2-rect.left,y:(a.y+b.y)/2-rect.top}
+      }
+    }
+    function panStart(event) {
+      if(event.button!==0||pinch||pending.value||event.target.closest('.dlab-node,.dlab-wire'))return
+      pan={x:event.clientX,y:event.clientY,left:viewport.value.scrollLeft,top:viewport.value.scrollTop}
+      svg.value.setPointerCapture(event.pointerId)
+    }
+    function pointerMove(event) {
+      if(touches.has(event.pointerId))touches.set(event.pointerId,{x:event.clientX,y:event.clientY})
+      if(pinch&&touches.size>=2){
+        const [a,b]=[...touches.values()],rect=viewport.value.getBoundingClientRect()
+        const center={x:(a.x+b.x)/2-rect.left,y:(a.y+b.y)/2-rect.top}
+        const next=anchoredZoom(pinch,pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.distance),{x:pinch.x,y:pinch.y})
+        next.left=Math.max(0,next.left+pinch.x-center.x);next.top=Math.max(0,next.top+pinch.y-center.y);applyView(next)
+      } else if(pan){viewport.value.scrollLeft=pan.left+pan.x-event.clientX;viewport.value.scrollTop=pan.top+pan.y-event.clientY}
+      else dragMove(event)
+    }
+    function pointerEnd(event) {touches.delete(event.pointerId);if(touches.size<2)pinch=null;pan=null;dragEnd()}
+    async function copyLink() {
+      if(!lesson.value)return
+      const url=new globalThis.URL(globalThis.location.href);url.hash=new globalThis.URLSearchParams({lab:lesson.value.id}).toString()
+      shareUrl.value=url.href
+      try{await globalThis.navigator.clipboard.writeText(url.href);notice.value='实验链接已复制，登录后可直达这个实验；不包含个人作品。'}
+      catch{notice.value='请从下方链接框手动复制实验地址。'}
+    }
+    function openHash() {
+      const id=new globalThis.URLSearchParams(globalThis.location.hash.slice(1)).get('lab')
+      const target=lessons.find(item=>item.id===id)
+      if(target&&target.id!==lessonId.value)openLesson(target)
+      else if(id==='free')freeMode()
+    }
+    function askAssistant() {
+      emit('ask',{question:'请解释当前实验，并检查当前电路接线。',lab_context:{lesson_id:lessonId.value,
+        document:validateBoard(board.value),...(selected.value?{selected_component_id:selected.value}:{})}})
     }
     function install(document, name, { id = null, version = null, lessonKey = '', isDirty = false } = {}) {
       board.value = validateBoard(document); title.value = name; projectId.value = id; revision.value = version
@@ -115,15 +201,10 @@ export const DigitalLabView = {
     }
     function selectComp(comp) { selected.value = comp.id; selectedWire.value = ''; memoryText.value = (comp.params.words ?? []).map(v => v.toString(16).padStart(2, '0')).join(' ') }
     function portPosition(id) {
-      const comp = board.value.components.find(c => id.startsWith(`${c.id}:`))
-      if (!comp) return { x: 0, y: 0 }
-      const pin = portsOf(comp).find(p => p.id === id)
-      const peers = portsOf(comp).filter(p => p.direction === pin.direction)
-      return { x: comp.x + (pin.direction === 'out' ? 220 : 0), y: comp.y + 72 + peers.findIndex(p => p.id === id) * 26 }
+      return positions.value.get(id)??{x:0,y:0}
     }
     function wirePath(wire) {
-      const a = portPosition(wire.from), b = portPosition(wire.to), bend = Math.max(40, Math.abs(b.x - a.x) * 0.45)
-      return `M${a.x},${a.y} C${a.x + bend},${a.y} ${b.x - bend},${b.y} ${b.x},${b.y}`
+      return orthogonalWire(portPosition(wire.from),portPosition(wire.to))
     }
     function pinClick(id) {
       error.value = ''
@@ -175,7 +256,7 @@ export const DigitalLabView = {
       return point.matrixTransform(svg.value.getScreenCTM().inverse())
     }
     function dragStart(event, comp) {
-      if (event.button !== 0 || busy.value) return
+      if (event.button !== 0 || busy.value || pinch) return
       stop(); selectComp(comp)
       const pos = coordinate(event)
       drag = { id: comp.id, dx: pos.x - comp.x, dy: pos.y - comp.y, before: copyBoard(board.value) }
@@ -324,13 +405,17 @@ export const DigitalLabView = {
         } else install(lessons[0].build(),lessons[0].title,{lessonKey:lessons[0].id})
       } catch { install(emptyBoard(),'我的数字电路'); error.value='本地草稿无法读取，未覆盖原草稿。可导入备份文件。' }
       initialized=true
+      openHash()
+      globalThis.addEventListener('hashchange',openHash)
       if (globalThis.matchMedia?.('(max-width:620px)').matches) showLibrary.value=false
       globalThis.addEventListener('beforeunload',unload)
       try { await loadProjects() } catch { notice.value += ' 暂时无法读取账号作品，仍可搭建和导出。' }
     })
-    onUnmounted(()=>{ stop(); remember(); globalThis.removeEventListener('beforeunload',unload) })
+    onUnmounted(()=>{ stop(); remember(); globalThis.removeEventListener('beforeunload',unload);globalThis.removeEventListener('hashchange',openHash) })
     return { board,runtime,evaluated,lessonId,lesson,stepIndex,step,selected,selectedComp,selectedWire,pending,title,dirty,busy,error,notice,
       projectId,revision,projects,openId,search,zoom,viewport,root,svg,importer,running,hz,history,future,samples,progress,showLibrary,memoryText,pointer,
+      shareUrl,wireInfo,changeZoom,zoomWheel,focusComponent,focusWire,pointerTrack,panStart,pointerMove,pointerEnd,copyLink,askAssistant,
+      pendingPath:()=>orthogonalWire(portPosition(pending.value),pointer.value),
       library,groups,lessons,lessonGroups,bounds,sourceComponents,tracePins,pins,catalog,sizeOf,portsOf,pinLabel,format,valueOf,signalClass,labelOf,
       openLesson,freeMode,newBoard,add,selectComp,portPosition,wirePath,pinClick,remove,undo,setSource,changeProperty,dragStart,dragMove,dragEnd,keydown,
       pulse,run,stop,resetRuntime,fit,chooseStep,verify,save,openProject,deleteProject,exportFile,importFile,fullscreen,watchPin,wavePath,
@@ -342,7 +427,7 @@ export const DigitalLabView = {
     <header class="dlab-header">
       <div><p class="dlab-kicker">DIGITAL LOGIC LAB</p><h2>数字电路实验室</h2><p>从一盏灯到一台 CPU，亲手连接、运行与探索。</p></div>
       <div class="dlab-mode"><button type="button" :class="{active:lesson}" @click="openLesson(lessons[0])">实验课程</button>
-        <button type="button" :class="{active:!lesson}" @click="freeMode">自由搭建</button></div>
+        <button type="button" :class="{active:!lesson}" @click="freeMode">自由搭建</button><button v-if="lesson" type="button" @click="copyLink">复制实验链接</button></div>
     </header>
     <nav v-if="lesson" class="dlab-courses" aria-label="实验课程目录">
       <div v-for="group in lessonGroups" :key="group"><span>{{group}}</span>
@@ -361,12 +446,13 @@ export const DigitalLabView = {
     </div>
     <div v-if="error" class="dlab-message error" role="alert">{{error}}</div>
     <p v-if="notice" class="dlab-message" role="status" aria-live="polite">{{notice}}</p>
+    <label v-if="shareUrl" class="dlab-share">实验直达链接<input aria-label="实验直达链接" :value="shareUrl" readonly @focus="$event.target.select()"></label>
     <div class="dlab-workspace">
       <aside class="dlab-library" :class="{collapsed:!showLibrary}" aria-label="器件库">
         <button type="button" class="dlab-library-toggle secondary" @click="showLibrary=!showLibrary">{{showLibrary?'收起器件库':'展开器件库'}}</button>
         <template v-if="showLibrary"><h3>器件库 <small>点击添加</small></h3><input v-model="search" type="search" aria-label="搜索器件" placeholder="搜索芯片、门电路…">
           <div v-for="group in groups" :key="group" class="dlab-library-group"><h4>{{group}}</h4>
-            <button v-for="[type,item] in library.filter(([,v])=>v.category===group)" :key="type" type="button" @click="add(type)"><span class="dlab-part-icon">{{item.category==='存储器'?'▤':type==='LED'?'◉':'▦'}}</span><span>{{item.label}}</span><b>＋</b></button>
+            <div class="dlab-parts"><button v-for="[type,item] in library.filter(([,v])=>v.category===group)" :key="type" type="button" @click="add(type)"><svg class="dlab-part-preview" viewBox="0 0 220 155" aria-hidden="true"><DigitalSymbol :type="type" :height="150" :value="type==='LED'?1:0" :caption="type==='LED'?'1':'0'" preview /></svg><span>{{item.label}}</span><b>＋</b></button></div>
           </div><p v-if="!library.length">没有匹配的器件。</p></template>
       </aside>
       <main class="dlab-center">
@@ -376,35 +462,38 @@ export const DigitalLabView = {
           <button type="button" class="secondary" @click="resetRuntime">复位状态</button><span class="dlab-tick">{{runtime.tick}} 拍</span>
           <button type="button" class="secondary" :disabled="!history.length" @click="undo(false)" aria-label="撤销电路编辑">↶</button><button type="button" class="secondary" :disabled="!future.length" @click="undo(true)" aria-label="重做电路编辑">↷</button>
           <button type="button" class="secondary" :disabled="!selected&&!selectedWire" @click="remove">删除选中</button><button type="button" class="secondary" @click="newBoard">新建空白</button>
-          <button type="button" class="secondary" @click="zoom=Math.max(.18,zoom-.15)" aria-label="缩小画布">−</button><span>{{Math.round(zoom*100)}}%</span><button type="button" class="secondary" @click="zoom=Math.min(1.8,zoom+.15)" aria-label="放大画布">＋</button>
-          <button type="button" class="secondary" @click="fit">适应画布</button><button type="button" class="secondary" @click="fullscreen">全屏</button>
+          <button type="button" class="secondary" @click="changeZoom(zoom/1.25)" aria-label="缩小画布">−</button><span class="dlab-zoom-level">{{Math.round(zoom*100)}}%</span><button type="button" class="secondary" @click="changeZoom(zoom*1.25)" aria-label="放大画布">＋</button>
+          <button type="button" class="secondary" @click="fit">适应画布</button><button type="button" class="secondary" :disabled="!selected&&!selectedWire" @click="selected?focusComponent():focusWire()">定位选中</button><button type="button" class="secondary" @click="fullscreen">全屏</button><button type="button" class="secondary" :disabled="!courseId" title="选课后可携带当前电路向教学助手提问" @click="askAssistant">问问助手</button>
         </div>
-        <div class="dlab-canvas" ref="viewport" tabindex="0" aria-label="电路画布，可滚动，选择器件后方向键移动">
-          <svg ref="svg" :width="bounds.width*zoom" :height="bounds.height*zoom" :viewBox="'0 0 '+bounds.width+' '+bounds.height" @pointermove="dragMove" @pointerup="dragEnd" @pointercancel="dragEnd">
-            <defs><pattern id="dlab-grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#d7e0e8"/></pattern></defs>
+        <div class="dlab-canvas" ref="viewport" tabindex="0" aria-label="电路画布，可滚动，选择器件后方向键移动" @wheel="zoomWheel" @pointerdown.capture="pointerTrack" @pointerdown="panStart" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd">
+          <svg ref="svg" :width="bounds.width*zoom" :height="bounds.height*zoom" :viewBox="'0 0 '+bounds.width+' '+bounds.height">
+            <defs><pattern id="dlab-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20,0 H0 V20" fill="none" stroke="#dce5ef" stroke-width=".8"/></pattern>
+              <linearGradient id="dlab-metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e7edf0"/><stop offset=".42" stop-color="#b6c1c9"/><stop offset=".55" stop-color="#f7fafb"/><stop offset="1" stop-color="#8c9aa5"/></linearGradient>
+              <linearGradient id="dlab-case" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#4a535d"/><stop offset=".15" stop-color="#2e3741"/><stop offset=".8" stop-color="#222b35"/><stop offset="1" stop-color="#121b25"/></linearGradient>
+              <radialGradient id="dlab-led-on" cx=".35" cy=".25"><stop stop-color="#edffb8"/><stop offset=".55" stop-color="#9ae956"/><stop offset="1" stop-color="#47a722"/></radialGradient>
+              <radialGradient id="dlab-led-off" cx=".35" cy=".25"><stop stop-color="#a1c18a"/><stop offset="1" stop-color="#4b6443"/></radialGradient>
+            </defs>
             <rect width="100%" height="100%" fill="url(#dlab-grid)" @click="selected='';selectedWire=''"></rect>
-            <g v-for="wire in board.wires" :key="wire.id" :class="['dlab-wire',signalClass(valueOf(wire.from)),{selected:selectedWire===wire.id}]">
+            <g v-for="wire in board.wires" :key="wire.id" :class="['dlab-wire',signalClass(valueOf(wire.from)),{selected:selectedWire===wire.id,related:selected&&((wire.from.split(':')[0]===selected)||(wire.to.split(':')[0]===selected))}]">
               <path :d="wirePath(wire)" class="dlab-wire-line"></path><path :d="wirePath(wire)" class="dlab-wire-hit" role="button" tabindex="0" :aria-label="'选择导线 '+labelOf(wire.from)+' → '+labelOf(wire.to)" @click="selectedWire=wire.id;selected=''" @keydown.enter.prevent="selectedWire=wire.id;selected=''"></path>
             </g>
-            <path v-if="pending" class="dlab-pending-wire" :d="'M'+portPosition(pending).x+','+portPosition(pending).y+' L'+pointer.x+','+pointer.y"></path>
+            <path v-if="pending" class="dlab-pending-wire" :d="pendingPath()"></path>
             <g v-for="comp in board.components" :key="comp.id" :transform="'translate('+comp.x+','+comp.y+')'" :class="['dlab-node',{selected:selected===comp.id}]" tabindex="0" role="group" :aria-label="comp.label+' '+comp.type" @click.stop="selectComp(comp)" @focus="selectComp(comp)">
-              <rect class="dlab-node-body" x="0" y="0" width="220" :height="sizeOf(comp).height" rx="10"></rect>
+              <rect class="dlab-node-body" x="-8" y="0" width="236" :height="sizeOf(comp).height+12" rx="3"></rect>
+              <DigitalSymbol :type="comp.type" :height="sizeOf(comp).height" :bits="comp.params.width||1" :value="['SWITCH','CONST'].includes(comp.type)?comp.params.value:comp.type==='CLOCK'?runtime.clock:valueOf(comp.id+':IN')" :caption="format(['SWITCH','CONST'].includes(comp.type)?comp.params.value:valueOf(comp.id+':IN'),comp.params.width||1)" />
               <path class="dlab-node-header" d="M10,0 H210 Q220,0 220,10 V38 H0 V10 Q0,0 10,0" @pointerdown.stop.prevent="dragStart($event,comp)"></path>
-              <text class="dlab-node-name" x="12" y="25" @pointerdown.stop.prevent="dragStart($event,comp)">{{comp.label.slice(0,18)}}</text>
-              <text class="dlab-node-type" x="12" :y="sizeOf(comp).height-14">{{comp.type}}<tspan v-if="catalog[comp.type].width"> · {{comp.params.width}} bit</tspan></text>
-              <g v-if="comp.type==='LED'" :class="['dlab-lamp',signalClass(valueOf(comp.id+':IN'))]"><circle cx="151" cy="71" r="22"></circle><text x="151" y="76" text-anchor="middle">{{format(valueOf(comp.id+':IN'),comp.params.width)}}</text></g>
-              <g v-if="comp.type==='SWITCH'||comp.type==='CONST'" class="dlab-source" role="button" tabindex="0" :aria-label="'操作输入 '+comp.label" @click.stop="comp.type==='SWITCH'&&comp.params.width===1?setSource(comp.id,1-comp.params.value):selectComp(comp)" @keydown.enter.prevent="comp.type==='SWITCH'&&comp.params.width===1?setSource(comp.id,1-comp.params.value):selectComp(comp)"><rect x="18" y="52" width="100" height="32" rx="6" :class="signalClass(comp.params.value)"></rect><text x="68" y="74" text-anchor="middle">{{format(comp.params.value,comp.params.width)}}</text></g>
-              <text v-if="comp.type==='CLOCK'" x="20" y="77" class="dlab-clock">▁▁╱▔▔╲▁▁</text>
+              <text class="dlab-node-name" x="110" y="25" text-anchor="middle" @pointerdown.stop.prevent="dragStart($event,comp)">{{comp.label.slice(0,18)}}</text>
+              <g v-if="comp.type==='SWITCH'||comp.type==='CONST'" class="dlab-source" role="button" tabindex="0" :aria-label="'操作输入 '+comp.label" @click.stop="comp.type==='SWITCH'&&comp.params.width===1?setSource(comp.id,1-comp.params.value):selectComp(comp)" @keydown.enter.prevent="comp.type==='SWITCH'&&comp.params.width===1?setSource(comp.id,1-comp.params.value):selectComp(comp)"><rect x="50" y="40" width="120" height="88" fill="transparent"/></g>
               <g v-for="direction in ['in','out']" :key="direction"><g v-for="(pin,index) in portsOf(comp).filter(p=>p.direction===direction)" :key="pin.id" :transform="'translate('+(direction==='out'?220:0)+','+(72+index*26)+')'" :class="['dlab-pin',signalClass(valueOf(pin.id)),{pending:pending===pin.id}]" role="button" tabindex="0" :aria-label="'接线 '+comp.label+'.'+pinLabel(pin.name)+' '+pin.width+'位 '+(direction==='out'?'输出':'输入')" @click.stop="pinClick(pin.id)" @keydown.enter.stop.prevent="pinClick(pin.id)" @keydown.space.stop.prevent="pinClick(pin.id)">
                 <title>{{pinLabel(pin.name)}} · {{pin.width}}位 · {{direction==='out'?'输出':'输入'}} · {{format(valueOf(pin.id),pin.width)}}</title>
                 <circle class="dlab-pin-hit" r="14"></circle><circle class="dlab-pin-dot" r="6"></circle>
-                <text :x="direction==='out'?-12:12" y="4" :text-anchor="direction==='out'?'end':'start'">{{pinLabel(pin.name)}}<tspan v-if="pin.width>1">[{{pin.width-1}}:0]</tspan><tspan class="dlab-pin-value"> {{format(valueOf(pin.id),pin.width)}}</tspan></text>
+                <text :x="direction==='out'?-10:10" y="-7" :text-anchor="direction==='out'?'end':'start'">{{pinLabel(pin.name)}}<tspan v-if="pin.width>1">[{{pin.width-1}}:0]</tspan></text><text class="dlab-pin-value" :x="direction==='out'?-10:10" y="8" :text-anchor="direction==='out'?'end':'start'">{{format(valueOf(pin.id),pin.width)}}</text>
               </g></g>
             </g>
             <text v-if="!board.components.length" x="110" y="190" class="dlab-empty-title">从左侧添加第一颗芯片</text><text v-if="!board.components.length" x="110" y="225" class="dlab-empty-sub">拖动标题移动器件 · 点两个端口连接导线</text>
           </svg>
         </div>
-        <div class="dlab-canvas-foot"><span><i class="dlab-dot high"></i>1 高电平 <i class="dlab-dot low"></i>0 低电平 <i class="dlab-dot unknown"></i>X 未知 <i class="dlab-dot floating"></i>Z 高阻</span><span>{{pending?'接线中 · Esc 取消':'拖动标题移动 · 点击端口接线 · Delete 删除'}}</span></div>
+        <div class="dlab-canvas-foot"><span><i class="dlab-dot high"></i>1 高电平 <i class="dlab-dot low"></i>0 低电平 <i class="dlab-dot unknown"></i>X 未知 <i class="dlab-dot floating"></i>Z 高阻</span><span>{{pending?'接线中 · Esc 取消':'拖标题移动器件 · 拖背景平移 · Ctrl+滚轮或双指缩放'}}</span></div>
         <details class="dlab-diagnostics" v-if="evaluated.warnings.length"><summary>电路提示（{{evaluated.warnings.length}}）</summary><p v-for="text in evaluated.warnings" :key="text">{{text}}</p></details>
       </main>
       <aside class="dlab-inspector" aria-label="实验与属性">
@@ -424,12 +513,13 @@ export const DigitalLabView = {
           <label>名称<input aria-label="选中器件名称" :value="selectedComp.label" maxlength="80" @change="changeProperty('label',$event.target.value)"></label>
           <template v-if="catalog[selectedComp.type].width"><label>位宽<select aria-label="选中器件位宽" :value="selectedComp.params.width" @change="changeProperty('width',$event.target.value)"><option v-for="width in [1,2,3,4,8]" :key="width" :value="width">{{width}} 位</option></select></label><label v-if="selectedComp.type!=='LED'">数值<input aria-label="选中器件数值" :value="selectedComp.params.value" @change="changeProperty('value',$event.target.value)"></label></template>
           <p>{{catalog[selectedComp.type].description}}</p>
+          <small v-if="['组合芯片','时序芯片','存储器','教学模块'].includes(catalog[selectedComp.type].category)">接线端口按逻辑功能与总线分组；实体芯片的供电与脚位请对照器件资料。</small>
           <label v-if="selectedComp.params.words">初始内容（16 个十六进制字节）<textarea aria-label="存储器初始内容" rows="4" :value="memoryText" @change="changeProperty('words',$event.target.value)"></textarea></label>
           <div v-if="selectedComp.type==='RAM16X8'" class="dlab-memory"><strong>运行中的 RAM</strong><code>{{runtime.nodes[selectedComp.id]?.memory.map(v=>v.toString(16).padStart(2,'0')).join(' ')}}</code></div>
           <a v-if="catalog[selectedComp.type].source" :href="catalog[selectedComp.type].source" target="_blank" rel="noopener noreferrer">查看器件资料 ↗</a>
           <ul class="dlab-port-list"><li v-for="pin in portsOf(selectedComp)" :key="pin.id"><span>{{pinLabel(pin.name)}} = {{format(valueOf(pin.id),pin.width)}}</span><button type="button" class="secondary" @click="watchPin(pin.id)">观察波形</button></li></ul>
         </section>
-        <section v-else-if="selectedWire" class="dlab-properties"><h3>已选中导线</h3><p>点击“删除选中”断开。可以撤销。</p></section>
+        <section v-else-if="wireInfo" class="dlab-properties"><h3>已选中导线</h3><p>{{labelOf(wireInfo.from)}} → {{labelOf(wireInfo.to)}}</p><p>{{wireInfo.width}} 位 · 当前信号 {{format(valueOf(wireInfo.from),wireInfo.width)}}</p><button type="button" class="secondary" @click="focusComponent(wireInfo.from.split(':')[0])">定位起点</button><button type="button" class="secondary" @click="focusComponent(wireInfo.to.split(':')[0])">定位终点</button><p>点击“删除选中”断开。可以撤销。</p></section>
         <p v-else class="dlab-select-hint">选择一个器件，查看端口、编辑名称、位宽或存储内容。</p>
       </aside>
     </div>

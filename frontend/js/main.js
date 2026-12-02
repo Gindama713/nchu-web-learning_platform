@@ -1,5 +1,6 @@
-import { computed, createApp, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, createApp, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { apiRequest, readApi } from './api.js'
+import { createPoller } from './polling.js'
 import { QuestionBankView } from './question-view.js'
 import { PaperView } from './paper-view.js'
 import { AttemptView } from './attempt-view.js'
@@ -62,7 +63,9 @@ createApp({
       { id: 'stats', label: '考勤与学情' },
       { id: 'assistant', label: '教学助手' },
     ]
-    const tab = ref('course')
+    const tab = ref(new globalThis.URLSearchParams(window.location.hash.slice(1)).has('lab') ? 'lab' : 'course')
+    const legacyOpen = ref(false)
+    const assistantEntry=ref(null)
     // 按任务聚合考勤记录，用于任务卡片的到勤进度条
     // 课程封面：按 id 取 B 色板里的纯色，同一门课颜色固定，避免刷新变来变去。
     // 纯展示常量，不参与任何逻辑判断；长度保持 8，取模结果不变。
@@ -247,6 +250,7 @@ createApp({
     watch([recordTask, recordStatus, recordQuery], () => { recordsShown.value = 40 })
 
     function clearCourse() {
+      assistantEntry.value=null
       courseEpoch += 1
       courseId.value = null
       members.value = []
@@ -316,6 +320,7 @@ createApp({
       }
     }
     async function loadReadiness() {
+      if (user.value?.role === 'student') return
       // 端点需登录且无副作用；未登录或请求失败时静默降级，只影响引导条显示。
       try { readiness.value = await readApi('/api/v1/circuit-lab/bootstrap') }
       catch { readiness.value = null }
@@ -408,8 +413,7 @@ createApp({
       if (user.value.role !== 'admin' && !courseId.value && courses.value.length) {
         await selectCourse(courses.value[0].id)
       }
-      // 别人在等他答复的换位申请，登录就弹出来
-      await pollIncoming()
+      // Classroom reminders are started once by the shared lifecycle below.
     }
     async function login() {
       await act(loginRequest, '登录成功。')
@@ -445,16 +449,17 @@ createApp({
     }
     // 课堂演示时别人坐下/换座/签到，其他人的图上要自己动，不用手动刷新页面。
     // 只在座位图展开且页面可见时拉；数据没变就不重绘，返回「有没有变」给统一节拍器做退避。
-    async function silentRefreshSeats() {
+    async function silentRefreshSeats(signal) {
       if (!user.value || !courseId.value || !seatOpen.value || document.hidden) return false
       const taskId = seatData.value?.task?.id
       if (!taskId) return false
       try {
-        const data = await readApi('/api/v1/attendance-tasks/' + taskId + '/seats')
+        const data = await readApi('/api/v1/attendance-tasks/' + taskId + '/seats', undefined, { signal })
+        if (signal?.aborted || seatData.value?.task?.id !== taskId) return false
         if (JSON.stringify(data) === JSON.stringify(seatData.value)) return false
         seatData.value = data
         return true
-      } catch { return false }
+      } catch (failure) { if (failure.name !== 'AbortError') throw failure; return false }
     }
     // 座位图从任务卡里下拉展开：展开/收起都走 CSS grid-rows 过渡，先挂载再翻 open 类
     const seatOpen = ref(null)
@@ -533,16 +538,20 @@ createApp({
       seatSwap.ttl = data.ttl_minutes
     }
     // 登录后和每 20 秒拉一次：对方答复 / 过期都要在界面上及时反映出来
-    async function pollIncoming() {
+    async function pollIncoming(signal, strict = false) {
       if (user.value?.role !== 'student') { seatSwap.modal = null; return }
       if (document.hidden) return
       try {
-        const data = await readApi('/api/v1/seat-swaps/incoming')
+        const currentUser = user.value
+        const data = await readApi('/api/v1/seat-swaps/incoming', undefined, { signal })
+        if (signal?.aborted || user.value !== currentUser) return false
+        const changed = (data.items[0]?.id ?? null) !== (seatSwap.modal?.id ?? null)
         seatSwap.modal = data.items[0] ?? null
         seatSwap.ttl = data.ttl_minutes
         seatSwap.now = Date.now()
-        if (seatSwap.modal && courseId.value) await loadSwaps()
-      } catch { /* 轮询失败不打断页面 */ }
+        if (changed && seatSwap.modal && courseId.value) await loadSwaps()
+        return changed
+      } catch (failure) { if (strict && failure.name !== 'AbortError') throw failure }
     }
     async function sitHere(cell) {
       if (seatSwap.busy || user.value?.role !== 'student') return
@@ -738,13 +747,19 @@ createApp({
       courseId.value = Number(id)
       courseBusy.value = true
       try {
-        await act(refreshCourse, '课程已加载。')
+        if(tab.value==='stats')await act(refreshCourse, '课程已加载。')
       } finally {
         courseBusy.value = false
       }
       // 换位申请是按课程查的，切课后重新拉一次
-      if (user.value?.role === 'student') await act(loadSwaps, '')
+      if (tab.value==='stats'&&user.value?.role === 'student') await act(loadSwaps, '')
     }
+    watch(tab,name=>{
+      if(name==='stats'&&courseId.value)act(async()=>{
+        await refreshCourse()
+        if(user.value?.role==='student')await loadSwaps()
+      },'课程已加载。')
+    })
     // 概览里的统计块：点一下就跳到对应分区，省得去下面找按钮
     function jump(name, anchor) {
       tab.value = name
@@ -1085,10 +1100,12 @@ createApp({
     // SPEC-020：助手只给建议，动作仍走原有入口，避免助手绕过业务校验。
     function assistantAction(action) {
       const payload = action?.payload ?? {}
+      if(action?.kind==='open_lab') { window.location.hash=new globalThis.URLSearchParams({lab:payload.lesson_id}).toString(); return jump('lab') }
       if (action?.kind === 'warning_run') return warn()
       if (action?.kind === 'practice') return jump('exam')
       if (action?.kind === 'navigate') return jump(payload.tab || 'stats')
     }
+    function askFromLab(entry){assistantEntry.value={...entry,id:Date.now()};jump('assistant')}
     async function upload(event) {
       const file = event.target.files?.[0]
       if (!file) return
@@ -1114,44 +1131,31 @@ createApp({
       }, '结构草稿已确认，不会自动运行或计分。')
     }
     // 统一节拍器：全班几十个页面不能各跑各的固定定时器。
-    // 活跃（刚有人换座/来申请）2 秒一拍；连续没变化自动退到 5 秒、再退到 12 秒；
-    // 页面切到后台直接 12 秒；每拍加 ±25% 随机抖动，避免所有人同一秒齐发。
+    // 请求串行，12 秒起步、空闲退到45秒，隐藏暂停，连续三次失败停止。
     // 实测 1 秒固定轮询打到 ~440 req/s，把开发服务器和 SQLite 一起拖垮（650 个 503）。
-    let liveTimer = 0
-    let idleTicks = 0
-    async function liveTick() {
-      window.clearTimeout(liveTimer)
-      const visible = Boolean(user.value && courseId.value) && !document.hidden
-      let changed = false
-      if (visible) {
-        const before = seatSwap.modal?.id ?? null
-        await pollIncoming()
-        if ((seatSwap.modal?.id ?? null) !== before) changed = true
-        if (await silentRefreshSeats()) changed = true
-      }
-      idleTicks = changed ? 0 : idleTicks + 1
-      const base = !visible ? 12000
-        : changed ? 2000
-          : idleTicks > 10 ? 12000
-            : idleTicks > 3 ? 5000 : 2000
-      liveTimer = window.setTimeout(liveTick, base * (0.75 + Math.random() * 0.5))
+    const livePoller = createPoller(async signal => {
+      const changed = await pollIncoming(signal, true)
+      if (tab.value === 'stats' && seatOpen.value) return (await silentRefreshSeats(signal)) || changed
+      return changed
+    }, {base:12000,max:45000,active:()=>Boolean(user.value&&courseId.value),
+      onError:(_failure,paused)=>{if(paused)message.value='课堂自动更新已暂停，切回页面可重试。'}})
+    watch([()=>user.value?.id,courseId],()=>{livePoller.stop();if(user.value&&courseId.value)livePoller.start()})
+    let countdownTimer = 0
+    function refreshVisible() {
+      if (document.hidden || !user.value || !courseId.value || tab.value !== 'stats') return
+      refreshCourse().then(() => seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null).catch(()=>{})
     }
     onMounted(async () => {
       await session()
       // 换位申请和座位图共用一个自适应节拍；倒计时数字仍用 1 秒 tick，不发请求。
-      await pollIncoming()
-      liveTick()
-      window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
+      countdownTimer=window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
       // 切回这个页面时补一次刷新：后台数据（老师结算、管理员重置演示数据）变了，
       // 页面还留着旧 records，就会变成「我明明没签到，按钮却不见了」。
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible' || !user.value || !courseId.value) return
-        refreshCourse().then(() => (seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null))
-          .catch(() => {})
-      })
+      document.addEventListener('visibilitychange', refreshVisible)
     })
+    onUnmounted(()=>{livePoller.stop();window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
     return { user, practiceEntry, openRecommendedPractice, message, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
-      recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
+      legacyOpen,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
       demoStudentNo, fillTeacher, fillStudent,
       seatData, seatDetail, loadSeats, seatList, seatStats, seatColumns, seatText, seatRows, seatClasses, mySeat,
       seatOpen, seatDrop, toggleSeats,
@@ -1334,8 +1338,9 @@ createApp({
         </template>
 
         <template v-if="tab === 'lab' && user.role !== 'admin'">
-        <DigitalLabView :key="'digital-lab:' + user.id" :user="user" />
-        <details class="lab-legacy"><summary>课堂同步、课程实验与 Logisim 在线评测</summary>
+        <DigitalLabView :key="'digital-lab:' + user.id" :user="user" :course-id="courseId||0" @ask="askFromLab" />
+        <details class="lab-legacy" :open="legacyOpen" @toggle="legacyOpen=$event.target.open"><summary>课堂同步、课程实验与 Logisim 在线评测</summary>
+        <template v-if="legacyOpen">
         <CircuitLabView :key="'circuit-lab:' + user.id" :user="user" />
         <AluView :key="'alu:' + user.id" :user="user" />
         <DemoView v-if="user.role !== 'admin'" :key="'demo:' + user.id + ':' + user.role" :user="user" />
@@ -1343,12 +1348,13 @@ createApp({
         <GradingView v-if="user.role !== 'admin'" :key="'grading:' + user.id + ':' + user.role" :user="user" />
         <RecognitionView :key="'recog:' + user.id" :user="user" />
         <WiringView v-if="user.role !== 'admin'" :key="'wiring:' + user.id + ':' + user.role" :user="user" />
+        </template>
         </details>
         </template>
 
         <template v-if="tab === 'assistant' && user.role !== 'admin'">
         <AssistantView :key="'assistant:' + user.id + ':' + user.role + ':' + (courseId || 0)"
-        :user="user" :course-id="courseId" @action="assistantAction" />
+        :user="user" :course-id="courseId" :entry="assistantEntry" @action="assistantAction" @entry-consumed="assistantEntry=null" />
         </template>
 
         <template v-if="tab === 'stats' && user.role !== 'admin' && courseId">

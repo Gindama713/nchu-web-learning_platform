@@ -14,9 +14,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -26,6 +26,37 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+def stop_server(process):
+    if os.name == 'nt':
+        subprocess.run(['taskkill','/PID',str(process.pid),'/T','/F'],capture_output=True,check=False)
+    else:
+        process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
+@contextmanager
+def temporary_workspace(prefix):
+    temporary=TemporaryDirectory(prefix=prefix)
+    # Only retry removal of the directory this helper just created in OS temp.
+    target=Path(temporary.name).resolve()
+    if target.parent!=Path(gettempdir()).resolve() or not target.name.startswith(prefix):
+        raise RuntimeError('Unexpected test temporary directory')
+    try:
+        yield temporary.name
+    finally:
+        for attempt in range(20):
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError:
+                if attempt==19:raise
+                time.sleep(.25)
 
 
 def fixture_database(path, password):
@@ -158,9 +189,9 @@ def check_browser(playwright, channel, base, password, output, manifest):
     pin("非门.Y 1位 输出")
     pin("灯 / 总线探针.IN 1位 输入")
     expect(lab.locator(".dlab-wire")).to_have_count(2)
-    expect(lab.locator(".dlab-lamp text")).to_have_text("1")
+    expect(lab.locator(".dlab-canvas .dlab-lamp text")).to_have_text("1")
     lab.get_by_role("button", name="切换 输入开关", exact=True).click()
-    expect(lab.locator(".dlab-lamp text")).to_have_text("0")
+    expect(lab.locator(".dlab-canvas .dlab-lamp text")).to_have_text("0")
 
     # Keyboard selection, Delete and undo use the same public controls as mouse work.
     wire = lab.locator(".dlab-wire-hit").first
@@ -236,7 +267,7 @@ def main():
     if not (ROOT / "frontend/dist/index.html").is_file():
         raise RuntimeError("Build frontend first")
     manifest = lesson_manifest()
-    with TemporaryDirectory(prefix="digital-lab-") as directory:
+    with temporary_workspace(prefix="digital-lab-") as directory:
         path = Path(directory) / "acceptance.db"
         password = secrets.token_urlsafe(24)
         fixture_database(path, password)
@@ -256,12 +287,7 @@ def main():
                 (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
                 print(json.dumps(report, ensure_ascii=False), flush=True)
             finally:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+                stop_server(process)
 
 
 if __name__ == "__main__":

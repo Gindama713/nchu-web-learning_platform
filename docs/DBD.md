@@ -1,5 +1,11 @@
 # 中央处理器课程学习系统数据库设计
 
+## 课堂并发与助手缓存（2026-12-02）
+
+本次不新增业务表。`db-upgrade` 完成校验/迁移后配置 SQLite WAL，保留 `synchronous=FULL` 与外键约束；Web 保持一个空闲连接，避免逐请求关闭最后连接而反复创建/检查点日志。写入仍使用既有短事务与有界等锁，不降低成绩、答卷或作品的持久性。备份、恢复使用现有 SQLite backup/维护流程，不能在运行中仅复制主库或删除 `-wal/-shm` 文件。
+
+课程知识索引以当前已发布语料的 SHA-256 版本作失效条件，复用进程内 `qa_cache`；实验指导是共享静态 JSON 的 TF-IDF 索引。没有新建个人答案表或跨用户结果缓存；电路上下文经作品 schema 校验，仅用于本次只读回答。全量回归包含备份、恢复、锁争用与权限验证；压测的 SQL 计数只在独立脚本临时服务启用，不记录 SQL 正文或凭据。
+
 ## 自由实验作品表（2026-12-02）
 
 迁移 `028_circuit_projects.sql` 增加 `circuit_project(id PK,owner_id FK→user,title,document_json,revision,created_at,updated_at)`。标题约束 1—80 字，revision 正整数、初始 1，owner_id/updated_at DESC 联合索引支持每人最近作品列表。JSON 为 APIC“自由电路作品”的已校验设计，不含运行快照或课程成绩。

@@ -12,11 +12,16 @@ import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 
 from backend.apis import analytics as analytics_api
 from backend.apis import warnings as warnings_api
-from backend.models import assistant_charts, knowledge_analysis, score_analysis
+from backend.models import (
+    assistant_charts,
+    knowledge_analysis,
+    lab_guidance,
+    score_analysis,
+)
 from backend.models import qa as qa_model
 from backend.shared.api import (
     ApiError,
@@ -31,7 +36,7 @@ from backend.shared.auth import course_access, require_user
 from backend.shared.db import get_db
 
 bp = Blueprint("assistant", __name__)
-VERSION = "assistant-rules-v3"
+VERSION = "assistant-rules-v4"
 WINDOW_DAYS = 28
 MAX_QUESTION = 200
 MAX_LISTED_STUDENTS = 5
@@ -255,8 +260,7 @@ def personal_snapshot(db, course_id, student_id, start, end, cutoff, caveats):
     knowledge = safe(lambda: knowledge_analysis.metrics(
         knowledge_analysis.extract(db, course_id, start, end, cutoff, student_id), start, end),
         caveats, "知识点掌握度")
-    attendance = safe(lambda: analytics_api.interval_metrics(
-        analytics_api.facts(db, course_id, start, end, cutoff, None), start, end, student_id),
+    attendance = safe(lambda: student_attendance(db, course_id, student_id, start, end, cutoff),
         caveats, "考勤统计")
     return knowledge, attendance
 
@@ -270,7 +274,13 @@ def search_knowledge(db, course_id, question, top_k=3):
         return []
     revision = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True,
                                         separators=(",", ":")).encode()).hexdigest()
-    index = qa_model.build_index(revision, rows)
+    cache = current_app.extensions['qa_cache']
+    # Reuse the existing immutable TF-IDF index; keep the live corpus revision gate.
+    with cache.lock:
+        index = cache.items.get(course_id)
+        if index is None or index.revision != revision:
+            index = qa_model.build_index(revision, rows)
+            cache.items[course_id] = index
     matches, _ = index.search(question, top_k)
     titles = {row["id"]: row["title"] for row in rows}
     return [{**match, "title": titles.get(match["knowledge_id"], "")} for match in matches]
@@ -810,7 +820,11 @@ def teacher_answer(intent, question, db, course_id, start, end, cutoff):
 
 def student_answer(intent, question, db, course_id, user_id, start, end, cutoff):
     caveats = []
-    knowledge, attendance = personal_snapshot(db, course_id, user_id, start, end, cutoff, caveats)
+    knowledge, attendance = None, None
+    if intent in ('my_progress','next_practice'):
+        knowledge, attendance = personal_snapshot(db, course_id, user_id, start, end, cutoff, caveats)
+    elif intent=='my_attendance':
+        attendance=safe(lambda:student_attendance(db,course_id,user_id,start,end,cutoff),caveats,'考勤统计')
     facts, actions, charts = [], [], []
     if intent == "my_attendance":
         if not attendance:
@@ -967,8 +981,11 @@ def ask(course_id):
     user = require_user()
     course_access(course_id)
     role = user["role"]
-    data = body(("question",), allowed=("student_id", "from", "to"))
+    if request.content_length and request.content_length > 256*1024:
+        raise ApiError(413,'FILE_TOO_LARGE','问题与电路上下文不得超过 256 KiB')
+    data = body(("question",), allowed=("student_id", "from", "to", "lab_context"))
     question = text_field(data["question"], "question", 1, MAX_QUESTION)
+    lab_context = lab_guidance.validate_context(data.get('lab_context'))
     requested = data.get("student_id")
     context_student = None
     if requested is not None:
@@ -987,7 +1004,11 @@ def ask(course_id):
     cutoff = stamp()
     members = roster(get_db(), course_id) if role == "teacher" else []
     intent, target = classify(question, role, members, context_student)
-    if intent == "student_not_found":
+    lab_request = lab_guidance.is_lab_question(question, lab_context) and not any(word in question for word in
+        ('成绩','分数','正确率','到勤','考勤','学情','薄弱','预警','作答','学习进度','掌握度'))
+    if lab_request and intent not in {'student_not_found','student_attendance','student_profile'}:
+        reply = lab_guidance.answer(question, lab_context)
+    elif intent == "student_not_found":
         reply = {"intent": "clarify", "title": "未找到该学生",
                  "answer": "该学号未匹配到本课程的有效学生，请核对完整学号。本次没有查询班级或个人统计。",
                  "facts": [], "charts": [], "matches": [], "actions": [], "caveats": [],
