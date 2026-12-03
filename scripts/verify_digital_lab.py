@@ -124,7 +124,7 @@ def check_browser(playwright, channel, base, password, output, manifest):
     lab = page.get_by_role("region", name="数字电路实验室", exact=True)
     checked = []
     for lesson in manifest:
-        lab.locator(".dlab-courses button").filter(has_text=lesson["title"]).click()
+        lab.get_by_role('combobox',name='实验课程',exact=True).select_option(lesson['id'])
         for index, step in enumerate(lesson["steps"]):
             lab.get_by_role("button", name="载入本步条件", exact=True).click()
             for _ in range(step["pulses"]):
@@ -158,7 +158,7 @@ def check_browser(playwright, channel, base, password, output, manifest):
     library = lab.get_by_role("complementary", name="器件库", exact=True)
 
     def add_move(label, x, y):
-        library.get_by_text(label, exact=True).click()
+        library.get_by_text(label, exact=True).locator('..').press('Enter')
         node = lab.locator(".dlab-node").last
         header = node.locator(".dlab-node-header")
         lab.locator(".dlab-canvas").evaluate("el=>el.scrollIntoView({block:'center'})")

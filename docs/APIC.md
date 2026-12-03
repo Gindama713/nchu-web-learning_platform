@@ -652,3 +652,10 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 `intent=lab_assistance` 可附 `steps[]`、`diagnostics[]{component_id,port,message}`、`references[]{title,url?}`、`retrieval_algorithm=qa-tfidf-v1`；`open_lab` 动作 payload 为 `{lesson_id}`，仅打开对应实验。无足够匹配时 `intent=clarify`。原理与步骤来自共享实验指导；器件资料引用现有 TI 数据手册，RAM/CPU 明确为教学模型。诊断仅报告提问快照中确定的悬空端口和直接控制输入，不执行电路、不读取他人作品、不返回成绩。
 
 已发布知识检索每次先检查当前语料，按 SHA-256 内容版本复用现有不可变 TF-IDF 索引；变更/撤回后不使用旧内容。缓存只存课程语料索引，不存个人答案。前端问答由用户触发，切课/卸载取消请求；实验入口只消费一次，返回助手不会自动重复提问。
+基础概念补充（2026-12-03）：本课已发布语料无匹配时，PC、IR、ALU、RAM/ROM、寄存器和CPU概念可检索平台基础资料；`matches`增加`source_type=platform_core,source=平台基础资料`，内部负数knowledge_id不代表本课知识点。课程权限先行校验，不读未发布语料；事实来源明确区分011与平台资料。纯知识/实验指导的`window=null`，统计仍使用原时间口径。
+
+## 数字电路课堂展示补充（2026-12-03）
+
+`GET /api/v1/courses/{course_id}/digital-presentation`：仅本课成员读取，返回`revision,active,teacher_id,updated_at,frame`；无展示时`revision=0,active=false,frame=null`。可传`after_revision`，相同时返回`unchanged=true`并省略frame。响应`Cache-Control: no-store`。
+
+`PUT /api/v1/courses/{course_id}/digital-presentation`：本课教师、同源和CSRF校验。请求`{revision,active,frame?}`，开启/更新需frame，结束禁止frame。revision冲突409；非法快照400；最大256KiB。frame字段：`title,mode(lesson|free),lesson_id,step,document,tick,clock,values,memories`；document复用作品schema v1，values完整覆盖合法端口且符合位宽，memories仅包含每颗RAM的16个运行字节。服务端存展示快照，不执行客户端代码，不作为成绩。每课仅一条最新帧，开始/结束审计，普通帧不逐条审计。

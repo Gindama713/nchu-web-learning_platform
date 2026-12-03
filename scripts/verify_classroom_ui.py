@@ -73,7 +73,7 @@ def upgraded(playwright, channel, base, password, output):
     lab.get_by_role('button',name='新建空白',exact=True).click()
     page.goto(base+'/#lab=free')
     library=lab.get_by_role('complementary',name='器件库')
-    for name in ['输入开关','非门','灯 / 总线探针']:library.get_by_text(name,exact=True).click()
+    for name in ['输入开关','非门','灯 / 总线探针']:library.get_by_text(name,exact=True).locator('..').press('Enter')
     for target in [.5,1,2]:
         zoom(target)
         node=lab.locator('.dlab-node').first
@@ -99,7 +99,7 @@ def upgraded(playwright, channel, base, password, output):
     expect(lab.locator('.dlab-message[role=status]')).to_contain_text('作品已保存到账号')
     expected=snapshot();page.reload(wait_until='networkidle');assert snapshot()==expected
     # A selected chip with no wiring is sent to the existing teaching assistant.
-    library.get_by_text('74LS161 · 同步计数器',exact=True).click()
+    library.get_by_text('74LS161 · 同步计数器',exact=True).locator('..').press('Enter')
     lab.get_by_role('button',name='问问助手',exact=True).click()
     expect(page.locator('.assistant-diagnostics')).to_contain_text('CLK')
     expect(page.locator('.assistant-steps')).not_to_be_empty()
@@ -147,7 +147,7 @@ def upgraded(playwright, channel, base, password, output):
         page.wait_for_timeout(100)
     for index,name in enumerate(['输入开关','灯 / 总线探针']):
         button=library.get_by_text(name,exact=True)
-        tap(button)
+        button.locator('..').press('Enter')
         expect(lab.locator('.dlab-node')).to_have_count(index+1)
     zoom(.7)
     for name in ['输入开关.OUT 1位 输出','灯 / 总线探针.IN 1位 输入']:

@@ -18,6 +18,7 @@ from backend.apis import analytics as analytics_api
 from backend.apis import warnings as warnings_api
 from backend.models import (
     assistant_charts,
+    core_knowledge,
     knowledge_analysis,
     lab_guidance,
     score_analysis,
@@ -271,7 +272,7 @@ def search_knowledge(db, course_id, question, top_k=3):
         "JOIN chapter c ON c.id=k.chapter_id WHERE c.course_id=? AND k.published=1 ORDER BY k.id",
         (course_id,))]
     if not rows:
-        return []
+        return core_knowledge.search(question,top_k)
     revision = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True,
                                         separators=(",", ":")).encode()).hexdigest()
     cache = current_app.extensions['qa_cache']
@@ -282,6 +283,7 @@ def search_knowledge(db, course_id, question, top_k=3):
             index = qa_model.build_index(revision, rows)
             cache.items[course_id] = index
     matches, _ = index.search(question, top_k)
+    if not matches:return core_knowledge.search(question,top_k)
     titles = {row["id"]: row["title"] for row in rows}
     return [{**match, "title": titles.get(match["knowledge_id"], "")} for match in matches]
 
@@ -967,7 +969,7 @@ def student_answer(intent, question, db, course_id, user_id, start, end, cutoff)
             if len(matches) > 1:
                 answer += " 相关知识点还有：" + "、".join(f"「{item['title']}」" for item in matches[1:]) + "。"
             facts = [{"label": item["title"], "value": round(item["similarity"] * 100, 1), "unit": "% 相似度",
-                      "note": "相似度不是正确率，只表示文本接近程度", "source": "011"} for item in matches]
+                      "note": "相似度不是正确率，只表示文本接近程度", "source": item.get('source','011')} for item in matches]
             actions.append({"kind": "navigate", "label": "打开教学内容", "payload": {"tab": "content"}})
         return {"intent": "knowledge_qa", "title": title, "answer": answer, "facts": facts,
                 "caveats": caveats, "matches": matches, "actions": actions,
@@ -1046,7 +1048,7 @@ def ask(course_id):
             reply = {"intent": "knowledge_qa", "title": "最相关：" + head["title"],
                      "answer": f"「{head['title']}」：" + head["excerpt"].strip() + "…",
                      "facts": [{"label": item["title"], "value": round(item["similarity"] * 100, 1),
-                                "unit": "% 相似度", "source": "011"} for item in matches],
+                                "unit": "% 相似度", "source": item.get('source','011')} for item in matches],
                      "caveats": [], "matches": matches,
                      "actions": [{"kind": "navigate", "label": "打开教学内容", "payload": {"tab": "content"}}],
                      "suggestions": TEACHER_SUGGESTIONS}
@@ -1068,6 +1070,6 @@ def ask(course_id):
         "student": ({"id": target["id"], "name": target["name"], "student_no": target["student_no"]}
                     if role == "teacher" and target else None),
         "algorithm_version": VERSION,
-        "window": window,
+        "window": None if reply.get('intent') in ('knowledge_qa','lab_assistance') else window,
         "source_until": cutoff,
     })

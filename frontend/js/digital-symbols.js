@@ -20,7 +20,7 @@ export const DigitalSymbol={
       :catalog[props.type].category==='门电路'?'gate':catalog[props.type].category==='总线工具'?'bus':'ic')
     const contacts=computed(()=>catalog[props.type].pins.map(([name,direction],index,rows)=>{
       const side=rows.filter(p=>p[1]===direction),position=side.findIndex(p=>p[0]===name)
-      return {name,direction,y:props.preview?64+position*Math.min(18,70/Math.max(1,side.length-1)):72+position*26}
+      return {name,direction,y:props.preview?64+position*Math.min(18,58/Math.max(1,side.length-1)):72+position*26}
     }))
     const packageRows=computed(()=>props.type==='7400'?7:props.type==='74181'?12:8)
     const packageY=index=>62+(index-1)*Math.max(40,props.height-94)/Math.max(1,packageRows.value-1)
@@ -29,7 +29,7 @@ export const DigitalSymbol={
   template:`<g :class="['dlab-symbol','dlab-symbol-'+kind,{on}]" aria-hidden="true">
     <template v-if="kind==='ic'">
       <g v-for="pin in contacts" :key="pin.name">
-        <path :d="pin.direction==='in'?'M0,'+pin.y+' H52':'M168,'+pin.y+' H220'" class="dlab-lead"/>
+        <path :d="pin.direction==='in'?'M0,'+pin.y+' H68':'M152,'+pin.y+' H220'" class="dlab-lead"/>
       </g>
       <g v-for="n in packageRows" :key="n"><rect x="52" :y="packageY(n)-3" width="18" height="6" rx="1" class="dlab-metal"/><rect x="150" :y="packageY(n)-3" width="18" height="6" rx="1" class="dlab-metal"/></g>
       <rect x="68" y="47" width="84" :height="Math.max(66,height-68)" rx="5" class="dlab-ic-case"/>
@@ -80,8 +80,8 @@ export const DigitalSymbol={
       </g>
     </template>
     <template v-else-if="kind==='gate'">
-      <path d="M0,72 H65 M160,85 H186 V72 H220" class="dlab-lead"/>
-      <path v-if="type!=='NOT'" d="M0,98 H65" class="dlab-lead"/>
+      <path d="M0,72 H90 M140,85 H186 V72 H220" class="dlab-lead"/>
+      <path v-if="type!=='NOT'" d="M0,98 H90" class="dlab-lead"/>
       <path v-if="type==='AND'" d="M65,54 H109 A31,31 0 0 1 109,116 H65 Z" class="dlab-gate-shape"/>
       <path v-else-if="type==='NOT'" d="M68,51 L145,85 L68,118 Z" class="dlab-gate-shape"/>
       <path v-else d="M65,54 Q89,85 65,116 Q123,119 158,85 Q123,51 65,54 Z" class="dlab-gate-shape"/>

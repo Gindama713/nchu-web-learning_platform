@@ -63,7 +63,8 @@ class ClassroomUpgradeTest(TestCase):
             self.assertIn('新版说明',updated.json['data']['answer'])
             with closing(connect(self.fx.path)) as db: db.execute('UPDATE knowledge_point SET published=0 WHERE id=?',(kid,))
             hidden=self.fx.ask(self.fx.student,'PC 是什么？')
-            self.assertEqual(hidden.json['data']['matches'],[])
+            self.assertTrue(hidden.json['data']['matches'])
+            self.assertEqual(hidden.json['data']['matches'][0]['source_type'],'platform_core')
             self.assertNotIn('新版说明',hidden.json['data']['answer'])
 
     def test_free_design_selected_chip_guides_the_answer_and_statistics_stay_private(self):

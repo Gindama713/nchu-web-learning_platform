@@ -25,6 +25,7 @@ from backend.apis import (
     classroom,
     courses,
     demo,
+    digital_presentation,
     experiments,
     grading,
     identity,
@@ -105,7 +106,7 @@ def create_app(config=None):
                       recognition.bp, questions.bp, papers.bp, attempts.bp, practices.bp, quizzes.bp,
                       resources.bp, experiments.bp, preparations.bp, demo.bp, wiring.bp, alu.bp, logs.bp,
                       recommendations.bp, grading.bp, classroom.bp, seat_swap.bp, circuit_lab.bp,
-                      polls.bp, assistant.bp, circuit_projects.bp):
+                      polls.bp, assistant.bp, circuit_projects.bp,digital_presentation.bp):
         app.register_blueprint(blueprint, url_prefix="/api/v1")
     if not app.config.get("TESTING"):
         # SPEC-018：Web 进程每5秒扫描过期运行/排队超时（DBD 第7节）。

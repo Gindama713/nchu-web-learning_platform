@@ -85,3 +85,17 @@
 后端全量588项通过（1364.879秒）；之后新增的预压缩资源协商/缓存/安全路径检查单独通过1项；个人统计优化后对助手、权限、口语和考勤统计回归38项通过，并单独通过新增统计口径对照1项。Windows临时库偶发文件占用，测试工具只对自己创建并验证路径的临时目录最多5秒有界重试；清理成功及持续失败不静默的检查通过，最终完整SQL诊断正常退出。前端322项通过，ESLint、Ruff、规格文档/链接检查与Vite构建通过。构建仍提示单个JS超过500kB，已提供gzip及哈希资源缓存，不将该提示当作验收失败或宣称已完成代码拆包。
 
 复现：在frontend运行 `npm test`、`npm run lint`、`npm run build`；仓库根运行 `python -m unittest discover -s tests -v`、`python -m unittest tests.test_classroom_upgrade.ClassroomAssetTest -v`、`python scripts/check_docs.py`、`python -m ruff check backend tests scripts`、`python scripts/verify_classroom_ui.py`、`python scripts/verify_classroom_load.py`；完整SQL诊断加 `--profile-sql`。使用项目虚拟环境及既有浏览器依赖，UI脚本需要已安装Chrome/Edge；输出与截图在 `test-tmp/classroom-upgrade/`。本地结果不代表远端CI、Gitea或教师已验收。
+
+## 2026-12-03 拖入、内存和教师展示修正
+
+器件库改为真实Pointer Events拖入：按松手位置换算当前缩放/滚动坐标，拖出取消，单击不新增，Enter/Space保留键盘添加。门符号及芯片逻辑端子连到本体，消除可见断口。实验目录改为分组选择框，课程/自由模式只切展示，保留当前器件与接线；复制模板链接独立显示。
+
+RAM与地址译码提供顶端直达入口、器件分类筛选、16行初始/运行字节表。修改初始字节复位，RAM运行值仍只能通过实际时钟与有效写使能改变，ROM编辑改变CPU执行。教师可展示当前自由电路、继续拖入/接线/运行，并切换投屏布局和全屏；学生手动只读跟随，退出恢复原设计或显式复制成新作品。采用迁移029和每课单帧revision，3—12秒有界退避、抖动、隐藏/卸载停止及连续失败暂停；未跟随不发展示查询，不创建成绩或答卷。
+
+基础概念在课程发布内容无匹配时检索明确标注的六类平台基础资料，保持scikit-learn TF-IDF。现有预览学生实测“程序计数器是什么？”返回PC定义和平台资料来源，知识/实验回答不附28天统计窗口。
+
+Chrome和Edge实测：0.5/1/2倍下从器件库拖入、画布外取消、390px真实触屏拖入、模式切换保留器件及导线、RAM逐字节编辑与时钟写入；两个独立师生会话验证展示中继续拖入、只读、RAM更新、退出恢复、复制、教师结束和卸载后停止查询。原有每浏览器45个教学步骤、ROM改程序、缩放/触屏接线、保存/重开/导入导出回归通过，无页面异常或Vue警告。
+
+150个独立认证HTTP会话对最新展示版本完成450次读取，0错误，p95为406.69ms，三个并发批次共1.342秒；相同revision仅返回元信息。数据和环境见[检查结果](LAB_CORRECTIONS_20261203.json)。这是Windows本机Waitress与合成课程数据库检查，不能替代150台设备、真实网络或课堂验收。复现：构建后运行`python scripts/verify_lab_corrections.py`，输出位于忽略目录`test-tmp/lab-corrections/`。
+
+后端全量594项首次593通过，唯一错误是既有SubmissionTest临时Git仓库初始化因Windows宿主空GIT_CONFIG_VALUE_0传递丢失而失败；仅该测试在命令级设置GIT_CONFIG_COUNT=0后1项通过，未修改业务代码或测试来绕过断言。专项展示/助手30项通过；前端322项、ESLint、Ruff、文档链接和构建通过。沿用已有构建大于500kB的提示及gzip资源。本机预览副本已备份后应用029迁移；部署更新仍需执行db-upgrade。远端CI不在本机结论内。
