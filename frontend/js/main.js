@@ -143,6 +143,8 @@ createApp({
       document.querySelector('.practice-bank')?.scrollIntoView({ behavior: 'smooth' })
     }
     const csrf = ref('')
+    const authBusy = ref(true)
+    const analyticsOpen = ref(false)
     // 后台业务数据就绪状态：空库登录后给出明确引导，避免「登录成功却一片空白」。
     const readiness = ref(null)
     const message = ref('')
@@ -261,6 +263,7 @@ createApp({
 
     function clearCourse() {
       overviewController?.abort()
+      analyticsOpen.value = false
       assistantEntry.value=null
       courseEpoch += 1
       courseId.value = null
@@ -427,7 +430,10 @@ createApp({
       // Classroom reminders are started once by the shared lifecycle below.
     }
     async function login() {
-      await act(loginRequest, '登录成功。')
+      if (authBusy.value) return
+      authBusy.value = true
+      try { await act(loginRequest, '登录成功。') }
+      finally { authBusy.value = false }
     }
     function fillTeacher() {
       auth.student_no = 'teacher'
@@ -441,12 +447,15 @@ createApp({
       message.value = `已填入学生账号 ${number}，密码与学号相同。`
     }
     async function register() {
-      await act(async () => {
+      if (authBusy.value) return
+      authBusy.value = true
+      try { await act(async () => {
         const number = auth.student_no
         await apiRequest('/api/v1/auth/register', 'POST', { student_no: number, name: auth.name })
         auth.password = number
         await loginRequest()
-      }, '学生账号已注册，默认密码为学号。')
+      }, '学生账号已注册，默认密码为学号。') }
+      finally { authBusy.value = false }
     }
     async function loadSeats(taskId) {
       await act(async () => {
@@ -795,6 +804,7 @@ createApp({
     }
     watch(tab,name=>{
       if (name !== 'course') overviewController?.abort()
+      if (name !== 'stats') analyticsOpen.value = false
       // 换页签回到页首，别停在上一页的中段
       window.scrollTo(0, 0)
       if(name==='course'&&courseId.value)loadOverviewStats()
@@ -814,8 +824,10 @@ createApp({
     }
     // 点课程卡片 = 进入这门课的考勤：要切课先切，然后直接落到「考勤与学情」。
     // 只有一门课时原来那句「点击卡片切换」点了毫无反应，现在卡片一律是入口。
-    async function enterCourse(id) {
-      if (Number(id) !== courseId.value) await selectCourse(id)
+    function enterCourse(id) {
+      if (Number(id) !== courseId.value) { clearCourse(); courseId.value = Number(id) }
+      // The stats-tab watcher loads this course once. Loading the overview here
+      // first would immediately repeat its task/leave queries in refreshCourse.
       tab.value = 'stats'
     }
     async function createCourse() {
@@ -1189,7 +1201,8 @@ createApp({
       refreshCourse().then(() => seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null).catch(()=>{})
     }
     onMounted(async () => {
-      await session()
+      try { await session() }
+      finally { authBusy.value = false }
       // 换位申请和座位图共用一个自适应节拍；倒计时数字仍用 1 秒 tick，不发请求。
       countdownTimer=window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
       // 切回这个页面时补一次刷新：后台数据（老师结算、管理员重置演示数据）变了，
@@ -1199,7 +1212,7 @@ createApp({
     onUnmounted(()=>{livePoller.stop();overviewController?.abort();window.clearTimeout(messageTimer);window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
     return { user, practiceEntry, openRecommendedPractice, message, messageTone, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
       legacyOpen,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
-      demoStudentNo, fillTeacher, fillStudent,
+      demoStudentNo, fillTeacher, fillStudent, authBusy, analyticsOpen,
       seatData, seatDetail, loadSeats, seatList, seatStats, seatColumns, seatText, seatRows, seatClasses, mySeat,
       seatOpen, seatDrop, toggleSeats,
       courseBusy, jump, enterCourse,
@@ -1233,9 +1246,9 @@ createApp({
         </aside>
         <section class="auth-card">
         <div class="auth-tabs" role="tablist" aria-label="登录或注册">
-        <button type="button" role="tab" :aria-selected="authMode === 'login'" :class="{ active: authMode === 'login' }"
+        <button type="button" role="tab" :disabled="authBusy" :aria-selected="authMode === 'login'" :class="{ active: authMode === 'login' }"
           @click="authMode = 'login'">登录</button>
-        <button type="button" role="tab" :aria-selected="authMode === 'register'" :class="{ active: authMode === 'register' }"
+        <button type="button" role="tab" :disabled="authBusy" :aria-selected="authMode === 'register'" :class="{ active: authMode === 'register' }"
           @click="authMode = 'register'">注册</button>
         </div>
         <h2>{{ authMode === 'login' ? '欢迎回来' : '创建学生账号' }}</h2>
@@ -1248,7 +1261,7 @@ createApp({
         <label v-if="authMode === 'login'" class="auth-field"><span>密码</span>
           <input id="password" name="password" v-model="auth.password" type="password" placeholder="与学号相同"
             autocomplete="current-password" required></label>
-        <button id="login" class="auth-submit" type="submit">{{ authMode === 'login' ? '登 录' : '注册并登录' }}</button>
+        <button id="login" class="auth-submit" type="submit" :disabled="authBusy" :aria-busy="authBusy">{{ authBusy ? '请稍候…' : authMode === 'login' ? '登 录' : '注册并登录' }}</button>
         </form>
         <p class="auth-msg" :class="messageTone" role="status" aria-live="polite">{{ message }}</p>
         <div v-if="authMode === 'login'" class="auth-demo">
@@ -1680,9 +1693,13 @@ createApp({
         </div>
         </details>
         </section>
-        <AnalyticsView v-if="user.role !== 'admin'" :key="'analytics:' + user.id + ':' + user.role" :user="user" />
-        <WarningView v-if="user.role === 'teacher'" :key="'warning:' + user.id" :user="user" />
-        <WiringStatsView v-if="user.role === 'teacher'" :key="'wiring-stats:' + user.id" :user="user" />
+        <details class="lab-legacy" :open="analyticsOpen" @toggle="analyticsOpen=$event.target.open">
+        <summary>{{user.role==='teacher'?'查看学情统计、预警与连线分析':'查看我的学习统计'}}</summary>
+        <template v-if="analyticsOpen">
+          <AnalyticsView :key="'analytics:' + user.id + ':' + user.role" :user="user" />
+          <WarningView v-if="user.role === 'teacher'" :key="'warning:' + user.id" :user="user" />
+          <WiringStatsView v-if="user.role === 'teacher'" :key="'wiring-stats:' + user.id" :user="user" />
+        </template></details>
         </template>
       </template>
       </template>

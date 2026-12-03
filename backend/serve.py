@@ -16,7 +16,10 @@ def main():
         keeper.execute('PRAGMA schema_version').fetchone()
         serve(app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")),
               threads=int(os.environ.get("WEB_THREADS", "8")), max_request_body_size=128 * 1024 * 1024,
-              connection_limit=512, backlog=512,
+              # Browser windows use several keep-alive sockets each. Do not let
+              # idle sockets occupy the native-Windows select budget for 120s.
+              # Waitress excludes queued/running requests from idle cleanup.
+              connection_limit=512, backlog=512, channel_timeout=10, cleanup_interval=2,
               clear_untrusted_proxy_headers=True)
 
 

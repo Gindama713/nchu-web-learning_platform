@@ -4,6 +4,8 @@
 
 ## 健康与独立 worker
 
+150人请求与连接容量审计见[并发审计](CLASSROOM_CONCURRENCY_AUDIT_20261204.md)。Web保持8线程/512连接，闲置连接10秒超时、每2秒回收；只清理没有排队/执行请求的闲置通道。600条保活连接容量探测仍有约12秒尾部等待，目标HTTPS/代理/真实浏览器场景须独立验证。
+
 `GET /api/v1/health` 分别返回 web_ready/db_ready/engine_ready/worker_ready/grader_ready、队列计数及 maintenance。全部就绪且非维护才200，其余503。HTTP探针不启动Java；路径指向任意普通文件不能使引擎就绪。
 
 配置 `LOGISIM_JAR_PATH` 后执行真实正反例自检：
