@@ -7,8 +7,8 @@ function failure(content, status) {
   return error
 }
 
-export async function readApi(path, fetcher = fetch) {
-  const response = await fetcher(path)
+export async function readApi(path, fetcher = fetch, options = {}) {
+  const response = await fetcher(path, options)
   const body = await response.json()
   if (!response.ok) throw failure(body, response.status)
   return body.data

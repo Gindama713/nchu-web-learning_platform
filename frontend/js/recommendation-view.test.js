@@ -36,6 +36,7 @@ async function mount(t) {
     const ok = (data, total) => ({ ok: true, json: async () => ({ data, total }) })
     if (path.endsWith('/session')) return ok({ user: { id: fixture.userId, role: user.role }, csrf_token: 'current' })
     if (path.startsWith('/api/v1/courses?')) return ok([{ id: 3, title: 'CPU' }, { id: 4, title: '其他课程' }], 2)
+    if (path.includes('/knowledge-points?')) return ok([{ id: 1, title: '程序计数器与指令执行' }], 1)
     const data = globalThis.structuredClone(fixture.data)
     if (fixture.wait) await fixture.wait
     if (fixture.fail) return { ok: false, status: fixture.status, json: async () => ({ error: { message: '暂不可用' } }) }
@@ -49,15 +50,18 @@ async function mount(t) {
   return { root, fixture, user, events, paths }
 }
 
-test('reason, six decimals, unknown mastery, source metadata and safe title render', async t => {
+test('reason, two decimals, knowledge title, unknown mastery, source metadata and safe title render', async t => {
   const { root, paths } = await mount(t)
-  assert.match(content(root), /样本较少.*0.600000.*暂无样本/)
+  assert.match(content(root), /样本较少.*0\.60.*暂无样本/)
+  assert.match(content(root), /程序计数器与指令执行/)
+  assert.match(content(root), /推荐分数仅用于排序/)
   assert.match(content(root), /recommend-v1/)
-  assert.match(content(root), /出处：CPU/)
-  button(root, '阅读知识 #1').props.onClick(); await flush()
+  assert.match(content(root), /出处：CPU \/ 程序计数器与指令执行/)
+  button(root, '阅读知识').props.onClick(); await flush()
   assert.match(content(root), /文本标题/)
   assert.equal(all(root).some(n => n.type === 'script'), false)
   assert.ok(paths.includes('/api/v1/knowledge-points/1'))
+  assert.ok(paths.some(path => path.includes('/courses/3/knowledge-points?')))
 })
 
 test('recommendation cutoff crosses UTC Sunday into Shanghai Monday without changing UTC data or week window', async t => {
@@ -94,23 +98,23 @@ test('every empty reason keeps metadata, no made up item or exercise', async t =
     button(root, '刷新推荐').props.onClick(); await flush()
     assert.match(content(root), new RegExp(text))
     assert.match(content(root), /依据截止.*recommend-v1/)
-    assert.equal(button(root, '阅读知识 #1'), undefined)
+    assert.equal(button(root, '阅读知识'), undefined)
   }
   fixture.data = recommendation('cold_start', [{ knowledge_id: 2, question_version_id: null, score: 1, mastery: null, sample_size: 0, reason: 'foundational' }])
   button(root, '刷新推荐').props.onClick(); await flush()
-  assert.match(content(root), /教师标记的基础知识.*1.000000.*暂无合格/)
+  assert.match(content(root), /教师标记的基础知识.*1\.00.*暂无合格/)
 })
 
 test('failure clears old results and source; explicit retry recovers', async t => {
   const { root, fixture } = await mount(t)
-  button(root, '阅读知识 #1').props.onClick(); await flush()
+  button(root, '阅读知识').props.onClick(); await flush()
   fixture.fail = true
   button(root, '刷新推荐').props.onClick(); await flush()
-  assert.doesNotMatch(content(root), /文本标题|0.600000/)
+  assert.doesNotMatch(content(root), /文本标题|0\.60/)
   assert.match(content(root), /仍可在练习区正常作答/)
   fixture.fail = false
   button(root, '刷新推荐').props.onClick(); await flush()
-  assert.match(content(root), /0.600000/)
+  assert.match(content(root), /0\.60/)
 })
 
 test('course, limit, and identity changes discard late responses', async t => {
@@ -120,14 +124,14 @@ test('course, limit, and identity changes discard late responses', async t => {
   button(root, '刷新推荐').props.onClick(); await flush()
   change(root, '推荐数量', '2'); await flush()
   release(); fixture.wait = null; await flush()
-  assert.doesNotMatch(content(root), /0.600000/)
+  assert.doesNotMatch(content(root), /0\.60/)
   change(root, '推荐课程', '4'); await flush()
   assert.match(content(root), /出处：其他课程/)
   fixture.wait = new Promise(resolve => { release = resolve })
   button(root, '刷新推荐').props.onClick(); await flush()
   user.id = 2; fixture.userId = 2; fixture.fail = true
   await flush(); release(); await flush()
-  assert.doesNotMatch(content(root), /0.600000/)
+  assert.doesNotMatch(content(root), /0\.60/)
   user.role = 'teacher'; await flush()
   assert.equal(button(root, '刷新推荐'), undefined)
 })
@@ -151,6 +155,6 @@ test('revoked membership and invalid limit remove source and never expose other 
   assert.equal(paths.some(p => p.includes('limit=21') || p.includes('student_id') || p.includes('user_id')), false)
   change(root, '推荐数量', '1'); fixture.fail = true; fixture.status = 404
   button(root, '刷新推荐').props.onClick(); await flush()
-  assert.equal(button(root, '阅读知识 #1'), undefined)
+  assert.equal(button(root, '阅读知识'), undefined)
   assert.equal(control(root, '推荐课程').children.length, 0)
 })

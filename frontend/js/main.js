@@ -1,28 +1,31 @@
-import { computed, createApp, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, createApp, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { apiRequest, readApi } from './api.js'
-import { QuestionBankView } from './question-view.js'
-import { PaperView } from './paper-view.js'
-import { AttemptView } from './attempt-view.js'
-import { PracticeView } from './practice-view.js'
-import { KnowledgeView } from './knowledge-view.js'
-import { AnalyticsView } from './analytics-view.js'
-import { ResourceView } from './resource-view.js'
-import { ExperimentView } from './experiment-view.js'
-import { GradingView } from './grading-view.js'
-import { QAView } from './qa-view.js'
-import { RecommendationView } from './recommendation-view.js'
-import { DemoView } from './demo-view.js'
-import { AluView } from './alu-view.js'
-import { CircuitLabView } from './circuit-lab-view.js'
-import { KnowledgeGraphView } from './knowledge-graph-view.js'
-import { RecognitionView } from './recognition-view.js'
-import { WarningView } from './warning-view.js'
-import { AssistantView } from './assistant-view.js'
-import { PreparationView } from './preparation-view.js'
-import { WiringView } from './wiring-view.js'
-import { WiringStatsView } from './wiring-stats-view.js'
+import { createPoller } from './polling.js'
 import { GesturePad } from './gesture-pad.js'
 import { PollModal, PollPanel } from './poll-view.js'
+// 各页签的视图按需加载：数字实验室 / 电路仿真 / 助手这些大户不再拖慢首屏。
+const QuestionBankView = defineAsyncComponent(() => import('./question-view.js').then(m => m.QuestionBankView))
+const PaperView = defineAsyncComponent(() => import('./paper-view.js').then(m => m.PaperView))
+const AttemptView = defineAsyncComponent(() => import('./attempt-view.js').then(m => m.AttemptView))
+const PracticeView = defineAsyncComponent(() => import('./practice-view.js').then(m => m.PracticeView))
+const KnowledgeView = defineAsyncComponent(() => import('./knowledge-view.js').then(m => m.KnowledgeView))
+const AnalyticsView = defineAsyncComponent(() => import('./analytics-view.js').then(m => m.AnalyticsView))
+const ResourceView = defineAsyncComponent(() => import('./resource-view.js').then(m => m.ResourceView))
+const ExperimentView = defineAsyncComponent(() => import('./experiment-view.js').then(m => m.ExperimentView))
+const GradingView = defineAsyncComponent(() => import('./grading-view.js').then(m => m.GradingView))
+const QAView = defineAsyncComponent(() => import('./qa-view.js').then(m => m.QAView))
+const RecommendationView = defineAsyncComponent(() => import('./recommendation-view.js').then(m => m.RecommendationView))
+const DemoView = defineAsyncComponent(() => import('./demo-view.js').then(m => m.DemoView))
+const AluView = defineAsyncComponent(() => import('./alu-view.js').then(m => m.AluView))
+const CircuitLabView = defineAsyncComponent(() => import('./circuit-lab-view.js').then(m => m.CircuitLabView))
+const DigitalLabView = defineAsyncComponent(() => import('./digital-lab-view.js').then(m => m.DigitalLabView))
+const KnowledgeGraphView = defineAsyncComponent(() => import('./knowledge-graph-view.js').then(m => m.KnowledgeGraphView))
+const RecognitionView = defineAsyncComponent(() => import('./recognition-view.js').then(m => m.RecognitionView))
+const WarningView = defineAsyncComponent(() => import('./warning-view.js').then(m => m.WarningView))
+const AssistantView = defineAsyncComponent(() => import('./assistant-view.js').then(m => m.AssistantView))
+const PreparationView = defineAsyncComponent(() => import('./preparation-view.js').then(m => m.PreparationView))
+const WiringView = defineAsyncComponent(() => import('./wiring-view.js').then(m => m.WiringView))
+const WiringStatsView = defineAsyncComponent(() => import('./wiring-stats-view.js').then(m => m.WiringStatsView))
 import '../styles/main.css'
 import '../styles/knowledge.css'
 import '../styles/questions.css'
@@ -37,6 +40,7 @@ import '../styles/qa.css'
 import '../styles/demos.css'
 import '../styles/alu.css'
 import '../styles/circuit-lab.css'
+import '../styles/digital-lab.css'
 import '../styles/graph.css'
 import '../styles/recognition.css'
 import '../styles/warnings.css'
@@ -47,7 +51,7 @@ import '../styles/wiring-stats.css'
 import '../styles/poll.css'
 
 createApp({
-  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
+  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, DigitalLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
   setup() {
     const user = ref(null)
     const practiceEntry = ref(null)
@@ -60,7 +64,9 @@ createApp({
       { id: 'stats', label: '考勤与学情' },
       { id: 'assistant', label: '教学助手' },
     ]
-    const tab = ref('course')
+    const tab = ref(new globalThis.URLSearchParams(window.location.hash.slice(1)).has('lab') ? 'lab' : 'course')
+    const legacyOpen = ref(false)
+    const assistantEntry=ref(null)
     // 按任务聚合考勤记录，用于任务卡片的到勤进度条
     // 课程封面：按 id 取 B 色板里的纯色，同一门课颜色固定，避免刷新变来变去。
     // 纯展示常量，不参与任何逻辑判断；长度保持 8，取模结果不变。
@@ -140,6 +146,14 @@ createApp({
     // 后台业务数据就绪状态：空库登录后给出明确引导，避免「登录成功却一片空白」。
     const readiness = ref(null)
     const message = ref('')
+    // 顶栏与登录页共用一条状态文案：按内容区分成功/失败配色，并在几秒后自动淡出
+    const messageTone = computed(() => /不正确|失败|错误|不一致|必填|请先|不能|无法|超时|拒绝/.test(message.value) ? 'error' : 'ok')
+    let messageTimer = 0
+    watch(message, value => {
+      window.clearTimeout(messageTimer)
+      if (!value) return
+      messageTimer = window.setTimeout(() => { if (message.value === value) message.value = '' }, 6000)
+    })
     const courses = ref([])
     const people = ref([])
     const courseId = ref(null)
@@ -245,6 +259,7 @@ createApp({
     watch([recordTask, recordStatus, recordQuery], () => { recordsShown.value = 40 })
 
     function clearCourse() {
+      assistantEntry.value=null
       courseEpoch += 1
       courseId.value = null
       members.value = []
@@ -314,6 +329,7 @@ createApp({
       }
     }
     async function loadReadiness() {
+      if (user.value?.role === 'student') return
       // 端点需登录且无副作用；未登录或请求失败时静默降级，只影响引导条显示。
       try { readiness.value = await readApi('/api/v1/circuit-lab/bootstrap') }
       catch { readiness.value = null }
@@ -406,8 +422,7 @@ createApp({
       if (user.value.role !== 'admin' && !courseId.value && courses.value.length) {
         await selectCourse(courses.value[0].id)
       }
-      // 别人在等他答复的换位申请，登录就弹出来
-      await pollIncoming()
+      // Classroom reminders are started once by the shared lifecycle below.
     }
     async function login() {
       await act(loginRequest, '登录成功。')
@@ -443,16 +458,17 @@ createApp({
     }
     // 课堂演示时别人坐下/换座/签到，其他人的图上要自己动，不用手动刷新页面。
     // 只在座位图展开且页面可见时拉；数据没变就不重绘，返回「有没有变」给统一节拍器做退避。
-    async function silentRefreshSeats() {
+    async function silentRefreshSeats(signal) {
       if (!user.value || !courseId.value || !seatOpen.value || document.hidden) return false
       const taskId = seatData.value?.task?.id
       if (!taskId) return false
       try {
-        const data = await readApi('/api/v1/attendance-tasks/' + taskId + '/seats')
+        const data = await readApi('/api/v1/attendance-tasks/' + taskId + '/seats', undefined, { signal })
+        if (signal?.aborted || seatData.value?.task?.id !== taskId) return false
         if (JSON.stringify(data) === JSON.stringify(seatData.value)) return false
         seatData.value = data
         return true
-      } catch { return false }
+      } catch (failure) { if (failure.name !== 'AbortError') throw failure; return false }
     }
     // 座位图从任务卡里下拉展开：展开/收起都走 CSS grid-rows 过渡，先挂载再翻 open 类
     const seatOpen = ref(null)
@@ -531,16 +547,20 @@ createApp({
       seatSwap.ttl = data.ttl_minutes
     }
     // 登录后和每 20 秒拉一次：对方答复 / 过期都要在界面上及时反映出来
-    async function pollIncoming() {
+    async function pollIncoming(signal, strict = false) {
       if (user.value?.role !== 'student') { seatSwap.modal = null; return }
       if (document.hidden) return
       try {
-        const data = await readApi('/api/v1/seat-swaps/incoming')
+        const currentUser = user.value
+        const data = await readApi('/api/v1/seat-swaps/incoming', undefined, { signal })
+        if (signal?.aborted || user.value !== currentUser) return false
+        const changed = (data.items[0]?.id ?? null) !== (seatSwap.modal?.id ?? null)
         seatSwap.modal = data.items[0] ?? null
         seatSwap.ttl = data.ttl_minutes
         seatSwap.now = Date.now()
-        if (seatSwap.modal && courseId.value) await loadSwaps()
-      } catch { /* 轮询失败不打断页面 */ }
+        if (changed && seatSwap.modal && courseId.value) await loadSwaps()
+        return changed
+      } catch (failure) { if (strict && failure.name !== 'AbortError') throw failure }
     }
     async function sitHere(cell) {
       if (seatSwap.busy || user.value?.role !== 'student') return
@@ -731,18 +751,51 @@ createApp({
         notifications.value = []
       }, '已退出。')
     }
+    // 概览四块统计只需任务/请假与成员总数：先轻量拉一遍，避免首登「课程成员 0」。
+    async function loadOverviewStats() {
+      const currentUser = user.value, id = courseId.value
+      if (!currentUser || !id) return
+      try {
+        const base = `/api/v1/courses/${id}`
+        const [taskRows, leaveRows] = await Promise.all([
+          readApi(`${base}/attendance-tasks?page_size=100`),
+          readApi(`${base}/leave-requests?page_size=100`),
+        ])
+        let memberTotal = null
+        if (currentUser.role === 'teacher') {
+          // readApi 只回 data 数组，人数在列表响应的 total 字段里，直接取一次
+          const response = await fetch(`${base}/members?page=1&page_size=1`)
+          const body = await response.json()
+          if (response.ok) memberTotal = Number(body.total ?? 0)
+        }
+        if (user.value !== currentUser || courseId.value !== id) return
+        tasks.value = taskRows
+        leaves.value = leaveRows
+        if (memberTotal !== null) membersTotal.value = memberTotal
+      } catch { /* 概览统计失败不挡登录，考勤页还有完整数据可看 */ }
+    }
     async function selectCourse(id) {
       clearCourse()
       courseId.value = Number(id)
       courseBusy.value = true
       try {
-        await act(refreshCourse, '课程已加载。')
+        if(tab.value==='stats')await act(refreshCourse, '课程已加载。')
+        else await loadOverviewStats()
       } finally {
         courseBusy.value = false
       }
       // 换位申请是按课程查的，切课后重新拉一次
-      if (user.value?.role === 'student') await act(loadSwaps, '')
+      if (tab.value==='stats'&&user.value?.role === 'student') await act(loadSwaps, '')
     }
+    watch(tab,name=>{
+      // 换页签回到页首，别停在上一页的中段
+      window.scrollTo(0, 0)
+      if(name==='course'&&courseId.value)loadOverviewStats()
+      if(name==='stats'&&courseId.value)act(async()=>{
+        await refreshCourse()
+        if(user.value?.role==='student')await loadSwaps()
+      },'课程已加载。')
+    })
     // 概览里的统计块：点一下就跳到对应分区，省得去下面找按钮
     function jump(name, anchor) {
       tab.value = name
@@ -1083,10 +1136,12 @@ createApp({
     // SPEC-020：助手只给建议，动作仍走原有入口，避免助手绕过业务校验。
     function assistantAction(action) {
       const payload = action?.payload ?? {}
+      if(action?.kind==='open_lab') { window.location.hash=new globalThis.URLSearchParams({lab:payload.lesson_id}).toString(); return jump('lab') }
       if (action?.kind === 'warning_run') return warn()
       if (action?.kind === 'practice') return jump('exam')
       if (action?.kind === 'navigate') return jump(payload.tab || 'stats')
     }
+    function askFromLab(entry){assistantEntry.value={...entry,id:Date.now()};jump('assistant')}
     async function upload(event) {
       const file = event.target.files?.[0]
       if (!file) return
@@ -1112,44 +1167,31 @@ createApp({
       }, '结构草稿已确认，不会自动运行或计分。')
     }
     // 统一节拍器：全班几十个页面不能各跑各的固定定时器。
-    // 活跃（刚有人换座/来申请）2 秒一拍；连续没变化自动退到 5 秒、再退到 12 秒；
-    // 页面切到后台直接 12 秒；每拍加 ±25% 随机抖动，避免所有人同一秒齐发。
+    // 请求串行，12 秒起步、空闲退到45秒，隐藏暂停，连续三次失败停止。
     // 实测 1 秒固定轮询打到 ~440 req/s，把开发服务器和 SQLite 一起拖垮（650 个 503）。
-    let liveTimer = 0
-    let idleTicks = 0
-    async function liveTick() {
-      window.clearTimeout(liveTimer)
-      const visible = Boolean(user.value && courseId.value) && !document.hidden
-      let changed = false
-      if (visible) {
-        const before = seatSwap.modal?.id ?? null
-        await pollIncoming()
-        if ((seatSwap.modal?.id ?? null) !== before) changed = true
-        if (await silentRefreshSeats()) changed = true
-      }
-      idleTicks = changed ? 0 : idleTicks + 1
-      const base = !visible ? 12000
-        : changed ? 2000
-          : idleTicks > 10 ? 12000
-            : idleTicks > 3 ? 5000 : 2000
-      liveTimer = window.setTimeout(liveTick, base * (0.75 + Math.random() * 0.5))
+    const livePoller = createPoller(async signal => {
+      const changed = await pollIncoming(signal, true)
+      if (tab.value === 'stats' && seatOpen.value) return (await silentRefreshSeats(signal)) || changed
+      return changed
+    }, {base:12000,max:45000,active:()=>Boolean(user.value&&courseId.value),
+      onError:(_failure,paused)=>{if(paused)message.value='课堂自动更新已暂停，切回页面可重试。'}})
+    watch([()=>user.value?.id,courseId],()=>{livePoller.stop();if(user.value&&courseId.value)livePoller.start()})
+    let countdownTimer = 0
+    function refreshVisible() {
+      if (document.hidden || !user.value || !courseId.value || tab.value !== 'stats') return
+      refreshCourse().then(() => seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null).catch(()=>{})
     }
     onMounted(async () => {
       await session()
       // 换位申请和座位图共用一个自适应节拍；倒计时数字仍用 1 秒 tick，不发请求。
-      await pollIncoming()
-      liveTick()
-      window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
+      countdownTimer=window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
       // 切回这个页面时补一次刷新：后台数据（老师结算、管理员重置演示数据）变了，
       // 页面还留着旧 records，就会变成「我明明没签到，按钮却不见了」。
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible' || !user.value || !courseId.value) return
-        refreshCourse().then(() => (seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null))
-          .catch(() => {})
-      })
+      document.addEventListener('visibilitychange', refreshVisible)
     })
-    return { user, practiceEntry, openRecommendedPractice, message, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
-      recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
+    onUnmounted(()=>{livePoller.stop();window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
+    return { user, practiceEntry, openRecommendedPractice, message, messageTone, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
+      legacyOpen,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
       demoStudentNo, fillTeacher, fillStudent,
       seatData, seatDetail, loadSeats, seatList, seatStats, seatColumns, seatText, seatRows, seatClasses, mySeat,
       seatOpen, seatDrop, toggleSeats,
@@ -1168,7 +1210,7 @@ createApp({
   template: `
     <main :class="['page', user ? '' : 'page-auth']">
       <header v-if="user" class="hero compact"><p class="eyebrow">{{ user.student_no }} · 计算机组成原理</p>
-        <h1>中央处理器课程学习系统</h1><p role="status" aria-live="polite">{{ message }}</p>
+        <h1>中央处理器课程学习系统</h1><p role="status" aria-live="polite" :class="{ error: messageTone === 'error' }">{{ message }}</p>
         <button type="button" @click="logout">退出</button></header>
       <section v-if="!user" class="auth">
         <aside class="auth-side">
@@ -1193,19 +1235,19 @@ createApp({
         <p class="auth-sub">{{ authMode === 'login' ? '用学号登录，初始密码与学号相同。' : '填学号和姓名即可，默认密码就是学号。' }}</p>
         <form class="auth-form" @submit.prevent="authMode === 'login' ? login() : register()">
         <label class="auth-field"><span>学号</span>
-          <input id="username" v-model.trim="auth.student_no" maxlength="20" autocomplete="username" placeholder="例如 24201718" required></label>
+          <input id="username" name="student_no" v-model.trim="auth.student_no" maxlength="20" autocomplete="username" placeholder="例如 24201718" required></label>
         <label v-if="authMode === 'register'" class="auth-field"><span>姓名</span>
-          <input v-model.trim="auth.name" maxlength="50" autocomplete="name" placeholder="与名单一致" required></label>
+          <input name="name" v-model.trim="auth.name" maxlength="50" autocomplete="name" placeholder="与名单一致" required></label>
         <label v-if="authMode === 'login'" class="auth-field"><span>密码</span>
-          <input id="password" v-model="auth.password" type="password" placeholder="与学号相同"
+          <input id="password" name="password" v-model="auth.password" type="password" placeholder="与学号相同"
             autocomplete="current-password" required></label>
         <button id="login" class="auth-submit" type="submit">{{ authMode === 'login' ? '登 录' : '注册并登录' }}</button>
         </form>
-        <p class="auth-msg" role="status" aria-live="polite">{{ message }}</p>
+        <p class="auth-msg" :class="messageTone" role="status" aria-live="polite">{{ message }}</p>
         <div v-if="authMode === 'login'" class="auth-demo">
         <p class="auth-demo-title">演示账号</p>
         <label class="auth-demo-input"><span>学生学号</span>
-          <input id="student-no" v-model.trim="demoStudentNo" maxlength="20" placeholder="24200000"></label>
+          <input id="student-no" name="demo_student_no" v-model.trim="demoStudentNo" maxlength="20" placeholder="24200000"></label>
         <div class="auth-demo-row">
         <button id="auto-fill-teacher" type="button" @click="fillTeacher">填入教师 teacher</button>
         <button id="auto-fill-student" type="button" @click="fillStudent">填入学生 {{ demoStudentNo || '24200000' }}</button>
@@ -1248,13 +1290,13 @@ createApp({
         </span>
         </button>
         </div>
-        <div v-if="readiness && !readiness.data_ready" class="bootstrap-hint" role="status">
-          <strong>后台业务数据未初始化（登录本身已成功）</strong>
+        <details v-if="readiness && !readiness.data_ready" class="bootstrap-hint" role="status">
+          <summary>部分课程数据尚未初始化（不影响登录与电路模拟）</summary>
           <p>当前缺少：{{ readiness.missing.join(' / ') }}。资源、实验、评测与统计模块需要这些数据才有内容；
             「实验与演示 → 电路实验台」的电路模拟与验算不依赖业务数据，仍可正常使用。</p>
           <p class="bootstrap-cmd">初始化示例：<code>python scripts/seed_teacher_course.py</code>、
             <code>python scripts/seed_demo_roster.py</code>，随后由教师创建实验与测试集。</p>
-        </div>
+        </details>
         <p v-if="!courses.length">课程列表为空：请由管理员或教师创建课程，或运行上面的初始化脚本后刷新。</p>
         <template v-if="courseId">
         <div class="course-summary">
@@ -1266,7 +1308,7 @@ createApp({
         <span>考勤任务</span><strong>{{ courseBusy ? '…' : tasks.length }}</strong>
         </button>
         <button type="button" class="sum-tile" title="查看考勤与学情" @click="jump('stats')">
-        <span>待批请假</span><strong>{{ courseBusy ? '…' : leaves.filter(item => item.status === 'pending').length }}</strong>
+        <span>{{ user.role === 'teacher' ? '待批请假' : '我的请假' }}</span><strong>{{ courseBusy ? '…' : leaves.filter(item => item.status === 'pending').length }}</strong>
         </button>
         <button type="button" class="sum-tile" title="跳到通知列表" @click="jump('course', 'notices')">
         <span>未读通知</span><strong>{{ notifications.filter(item => !item.read_at).length }}</strong>
@@ -1283,13 +1325,13 @@ createApp({
         </section>
         <section v-if="user.role === 'admin'" class="card"><h2>课程与账号管理</h2>
         <form class="inline-form" @submit.prevent="createCourse">
-        <label>课程名称 <input v-model.trim="courseForm.title" required></label>
+        <label>课程名称 <input name="course_title" v-model.trim="courseForm.title" required></label>
         <label>负责教师 <select v-model="courseForm.teacher_id" required><option value="">请选择</option>
         <option v-for="person in people.filter(p => p.role === 'teacher' && p.active)" :key="person.id" :value="person.id">{{ person.name }} · {{ person.student_no }}</option>
         </select></label><button>创建课程</button></form>
         <form v-if="courseId" class="inline-form" @submit.prevent="transfer">
         <p>当前选中课程 #{{ courseId }}。选择上方教师后可移交负责人。</p>
-        <label><input v-model="courseForm.retain_previous_teacher" type="checkbox"> 保留原教师课程成员身份</label>
+        <label><input name="retain_previous_teacher" v-model="courseForm.retain_previous_teacher" type="checkbox"> 保留原教师课程成员身份</label>
         <button>移交负责人</button></form>
         <ul class="rows"><li v-for="person in people" :key="person.id">{{ person.name }} · {{ person.student_no }} · {{ person.role }}
         <button v-if="person.role === 'student'" type="button" class="secondary" @click="promote(person)">设为教师</button>
@@ -1301,14 +1343,14 @@ createApp({
         <div class="account-grid">
         <form class="account-form" @submit.prevent="saveName">
         <h3>修改姓名</h3>
-        <label>姓名 <input v-model.trim="account.name" maxlength="50" required></label>
+        <label>姓名 <input name="name" v-model.trim="account.name" maxlength="50" autocomplete="name" required></label>
         <div class="actions"><button type="submit" :disabled="accountSaving">保存姓名</button></div>
         </form>
         <form class="account-form" @submit.prevent="savePassword">
         <h3>修改密码</h3>
-        <label>当前密码 <input v-model="account.old_password" type="password" autocomplete="current-password" required></label>
-        <label>新密码 <input v-model="account.new_password" type="password" minlength="12" autocomplete="new-password" required></label>
-        <label>确认新密码 <input v-model="account.confirm" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>当前密码 <input name="old_password" v-model="account.old_password" type="password" autocomplete="current-password" required></label>
+        <label>新密码 <input name="new_password" v-model="account.new_password" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>确认新密码 <input name="confirm_password" v-model="account.confirm" type="password" minlength="12" autocomplete="new-password" required></label>
         <div class="actions"><button type="submit" :disabled="accountSaving">修改密码</button></div>
         </form>
         </div></section>
@@ -1332,6 +1374,9 @@ createApp({
         </template>
 
         <template v-if="tab === 'lab' && user.role !== 'admin'">
+        <DigitalLabView :key="'digital-lab:' + user.id" :user="user" :course-id="courseId||0" @ask="askFromLab" />
+        <details class="lab-legacy" :open="legacyOpen" @toggle="legacyOpen=$event.target.open"><summary>课堂同步、课程实验、在线评测与评分、图片识别、实验箱连线</summary>
+        <template v-if="legacyOpen">
         <CircuitLabView :key="'circuit-lab:' + user.id" :user="user" />
         <AluView :key="'alu:' + user.id" :user="user" />
         <DemoView v-if="user.role !== 'admin'" :key="'demo:' + user.id + ':' + user.role" :user="user" />
@@ -1340,10 +1385,12 @@ createApp({
         <RecognitionView :key="'recog:' + user.id" :user="user" />
         <WiringView v-if="user.role !== 'admin'" :key="'wiring:' + user.id + ':' + user.role" :user="user" />
         </template>
+        </details>
+        </template>
 
         <template v-if="tab === 'assistant' && user.role !== 'admin'">
         <AssistantView :key="'assistant:' + user.id + ':' + user.role + ':' + (courseId || 0)"
-        :user="user" :course-id="courseId" @action="assistantAction" />
+        :user="user" :course-id="courseId" :entry="assistantEntry" @action="assistantAction" @entry-consumed="assistantEntry=null" />
         </template>
 
         <template v-if="tab === 'stats' && user.role !== 'admin' && courseId">
@@ -1352,7 +1399,7 @@ createApp({
         <div class="att-summary">
         <div class="sum-tile"><span>考勤任务</span><strong>{{ tasks.length }}</strong></div>
         <div class="sum-tile"><span>进行中</span><strong>{{ tasks.filter(item => item.status === 'open').length }}</strong></div>
-        <div class="sum-tile"><span>待批请假</span><strong>{{ leaves.filter(item => item.status === 'pending').length }}</strong></div>
+        <div class="sum-tile"><span>{{ user.role === 'teacher' ? '待批请假' : '我的请假' }}</span><strong>{{ leaves.filter(item => item.status === 'pending').length }}</strong></div>
         <div class="sum-tile"><span>考勤记录</span><strong>{{ records.length }}</strong></div>
         </div>
 
@@ -1504,10 +1551,10 @@ createApp({
           @click="applyPreset(preset)">{{ preset.label }} · {{ preset.rows }} 排 × {{ preset.cols }} 座</button>
         </div>
         <form v-if="room" class="inline-form" @submit.prevent="saveRoom">
-        <label>教室名称 <input v-model.trim="roomForm.name" maxlength="40" required></label>
-        <label>排数 <input v-model.number="roomForm.rows" type="number" min="1" :max="room.limits.rows" required></label>
-        <label>每排座位 <input v-model.number="roomForm.cols" type="number" min="1" :max="room.limits.cols" required></label>
-        <label>过道间隔 <input v-model.number="roomForm.aisle_every" type="number" min="0" :max="room.limits.aisle_every"></label>
+        <label>教室名称 <input name="room_name" v-model.trim="roomForm.name" maxlength="40" required></label>
+        <label>排数 <input name="room_rows" v-model.number="roomForm.rows" type="number" min="1" :max="room.limits.rows" required></label>
+        <label>每排座位 <input name="room_cols" v-model.number="roomForm.cols" type="number" min="1" :max="room.limits.cols" required></label>
+        <label>过道间隔 <input name="room_aisle_every" v-model.number="roomForm.aisle_every" type="number" min="0" :max="room.limits.aisle_every"></label>
         <button>保存教室</button></form>
         <p v-if="room" class="att-meta">容量 {{ room.capacity }} 座　学生 {{ room.students }} 人　已排座 {{ room.seated }} 人　未排 {{ room.unseated }} 人</p>
         <div v-if="room" class="att-actions">
@@ -1521,10 +1568,10 @@ createApp({
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>发布考勤任务</summary>
         <form class="inline-form" @submit.prevent="createTask">
-        <label>任务 <input v-model.trim="taskForm.title" required></label>
-        <label>开始 <input v-model="taskForm.start_at" type="datetime-local" required></label>
-        <label>迟到起点 <input v-model="taskForm.late_at" type="datetime-local" required></label>
-        <label>结束 <input v-model="taskForm.end_at" type="datetime-local" required></label><button>创建</button></form>
+        <label>任务 <input name="task_title" v-model.trim="taskForm.title" required></label>
+        <label>开始 <input name="task_start_at" v-model="taskForm.start_at" type="datetime-local" required></label>
+        <label>迟到起点 <input name="task_late_at" v-model="taskForm.late_at" type="datetime-local" required></label>
+        <label>结束 <input name="task_end_at" v-model="taskForm.end_at" type="datetime-local" required></label><button>创建</button></form>
         <div class="task-pattern">
         <p class="task-pattern-head">手势签到口令
         <b :class="taskPattern.pattern ? 'set' : 'unset'">{{ taskPattern.pattern ? '已设置，随任务一起发布' : '未设置，这次课只用签到码' }}</b></p>
@@ -1551,7 +1598,7 @@ createApp({
         <button v-if="user.role === 'student' && item.status === 'rejected'" type="button" class="secondary" @click="beginResubmit(item.id)">修改重提</button>
         </span>
         <span v-if="resubmitTarget === item.id" class="resubmit-box">
-        <input v-model.trim="resubmitReason" maxlength="500" placeholder="重新填写请假理由（必填）" aria-label="请假理由">
+        <input name="resubmit_reason" v-model.trim="resubmitReason" maxlength="500" placeholder="重新填写请假理由（必填）" aria-label="请假理由">
         <button type="button" @click="resubmit(item.id)">提交</button>
         <button type="button" class="secondary" @click="cancelResubmit">取消</button>
         </span>
@@ -1562,9 +1609,9 @@ createApp({
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>课程成员（{{ membersTotal }}）与加入</summary>
         <form class="inline-form" @submit.prevent="addMember">
-        <label>学生完整学号 <input v-model.trim="memberNo" required></label><button>加入课程</button></form>
+        <label>学生完整学号 <input name="member_student_no" v-model.trim="memberNo" required></label><button>加入课程</button></form>
         <div class="bulk-tools">
-        <input v-model.trim="memberQuery" type="search" placeholder="按姓名 / 学号 / 班级筛选" aria-label="筛选课程成员">
+        <input name="member_query" v-model.trim="memberQuery" type="search" placeholder="按姓名 / 学号 / 班级筛选" aria-label="筛选课程成员">
         <span class="bulk-count">在课 {{ membersActive }} · 已移出 {{ members.length - membersActive }}
         · 筛出 {{ filteredMembers.length }}</span>
         </div>
@@ -1597,7 +1644,7 @@ createApp({
         <option value="all">全部状态</option>
         <option v-for="option in recordStatuses" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select></label>
-        <input v-model.trim="recordQuery" type="search" placeholder="按姓名 / 学号筛选" aria-label="筛选考勤明细">
+        <input name="record_query" v-model.trim="recordQuery" type="search" placeholder="按姓名 / 学号筛选" aria-label="筛选考勤明细">
         <span class="bulk-count">筛出 {{ filteredRecords.length }} 条</span>
         </div>
         <div v-if="filteredRecords.length" class="bulk">
@@ -1613,7 +1660,7 @@ createApp({
         <select v-model="correctStatus" aria-label="更正后的状态">
         <option value="present">出勤</option><option value="late">迟到</option>
         <option value="leave">请假</option><option value="absent">缺勤</option></select>
-        <input v-model.trim="correctReason" maxlength="500" placeholder="更正理由（必填，会通知学生）" aria-label="更正理由">
+        <input name="correct_reason" v-model.trim="correctReason" maxlength="500" placeholder="更正理由（必填，会通知学生）" aria-label="更正理由">
         <button type="button" @click="correct(item)">提交更正</button>
         <button type="button" class="secondary" @click="cancelCorrect">取消</button>
         </div></td></tr></tbody>
@@ -1664,7 +1711,7 @@ createApp({
         <p v-if="checkInSheet.error" class="checkin-error" role="alert">{{ checkInSheet.error }}</p>
         <form v-if="checkInSheet.mode === 'code'" class="checkin-form" @submit.prevent="checkInFromSheet">
         <label>6 位签到码
-        <input v-model.trim="checkInSheet.code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required></label>
+        <input name="checkin_code" v-model.trim="checkInSheet.code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required></label>
         <button>签到</button></form>
         <div v-else class="checkin-gesture">
         <p class="pad-step">照着老师课上画的图案划一遍，松手即签到</p>
@@ -1673,7 +1720,7 @@ createApp({
         <details class="checkin-leave">
         <summary>今天来不了？申请请假</summary>
         <form class="inline-form" @submit.prevent="leave">
-        <input v-model.trim="check.reason" maxlength="500" placeholder="请假理由（必填）" aria-label="请假理由" required>
+        <input name="leave_reason" v-model.trim="check.reason" maxlength="500" placeholder="请假理由（必填）" aria-label="请假理由" required>
         <button class="secondary">提交请假</button></form>
         </details>
         <div class="checkin-actions">

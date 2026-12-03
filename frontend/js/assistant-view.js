@@ -1,7 +1,8 @@
-import { h, nextTick, ref, watch } from 'vue'
+import { h, nextTick, onUnmounted, ref, watch } from 'vue'
 
 import { AssistantClient } from './assistant-client.js'
 import { chartColorOf, chartNode, donutChart, lineChart, rankChart } from './charts.js'
+import { paperTime } from './paper-time.js'
 
 const TEACHER_DEFAULTS = ['这周学情怎么样？', '哪个知识点最薄弱？', '谁需要重点关注？', '下节课该讲什么？']
 const STUDENT_DEFAULTS = ['程序计数器是什么？', '我哪里薄弱？', '下一步该练什么？', '我这段时间考勤怎么样？']
@@ -15,8 +16,8 @@ function chartBlock(chart, index) {
   if (!chart || !chart.kind) return null
   const title = chart.title ? h('p', { class: 'assistant-chart-title' }, chart.title) : null
   if (chart.kind === 'donut') {
-    const donut = donutChart((chart.slices ?? []).map(slice => ({
-      label: slice.label, value: Number(slice.value) || 0, color: chartColorOf(slice.colorKey),
+    const donut = donutChart((chart.slices ?? []).filter(slice => Number.isFinite(slice.value)).map(slice => ({
+      label: slice.label, value: slice.value, color: chartColorOf(slice.colorKey),
     })), { size: 152, thickness: 20 })
     if (donut.empty) return null
     return h('div', { class: 'assistant-chart', key: index }, [
@@ -42,8 +43,8 @@ function chartBlock(chart, index) {
   }
   if (chart.kind === 'bar') {
     const percent = chart.unit === 'percent'
-    const model = rankChart((chart.items ?? []).map(item => ({
-      label: item.label, value: Number(item.value), color: chartColorOf(item.colorKey),
+    const model = rankChart((chart.items ?? []).filter(item => Number.isFinite(item.value)).map(item => ({
+      label: item.label, value: item.value, color: chartColorOf(item.colorKey),
     })), {
       max: chart.max ?? 100, unit: percent ? 'percent' : 'number', width: 620,
       suffix: percent ? '' : (chart.unit ?? ''),
@@ -59,8 +60,8 @@ function chartBlock(chart, index) {
     ])
   }
   if (chart.kind === 'line') {
-    const model = lineChart((chart.points ?? []).map(point => ({
-      label: point.label, value: Number(point.value),
+    const model = lineChart((chart.points ?? []).filter(point => Number.isFinite(point.value)).map(point => ({
+      label: point.label, value: point.value,
     })), { max: chart.max ?? 1, unit: chart.unit === 'percent' ? 'percent' : 'ratio', width: 620, height: 180 })
     if (model.empty) return null
     return h('div', { class: 'assistant-chart', key: index }, [
@@ -79,8 +80,9 @@ export const AssistantView = {
   props: {
     user: { type: Object, required: true },
     courseId: { type: Number, default: 0 },
+    entry: { type: Object, default: null },
   },
-  emits: ['action'],
+  emits: ['action','entry-consumed'],
   setup(props, { emit }) {
     const api = new AssistantClient(props.user)
     const teacher = props.user.role === 'teacher'
@@ -91,9 +93,11 @@ export const AssistantView = {
     const error = ref('')
     const suggestions = ref(defaults)
     const listNode = ref(null)
+    const labContext=ref(null)
+    let controller=null,disposed=false
     // 多轮指代：教师问过某个学生后，下一句「他考得怎么样」直接接上。
     const lastStudent = ref(null)
-    const PRONOUN = /(他|她|该生|这个学生|这位同学|刚才那位|那名学生|此人)/
+    const PRONOUN = /(他|她|该生|这个学生|这位同学|刚才那位|这名学生|那名学生|那位同学|此人)/
 
     function welcome() {
       return {
@@ -109,14 +113,16 @@ export const AssistantView = {
     }
     messages.value = [welcome()]
 
-    function scrollDown() {
+    function scrollDown(start = false) {
       nextTick(() => {
         const node = listNode.value
-        if (node) node.scrollTop = node.scrollHeight
+        if (node) node.scrollTop = start&&node.lastElementChild
+          ? node.scrollTop+node.lastElementChild.getBoundingClientRect().top-node.getBoundingClientRect().top-12
+          : node.scrollHeight
       })
     }
 
-    async function send(text) {
+    async function send(text, range = null, context = labContext.value) {
       const value = String(text ?? '').trim()
       if (!value || busy.value) return
       error.value = ''
@@ -124,33 +130,40 @@ export const AssistantView = {
         error.value = '先在「课程与通知」里选一门课，再提问。'
         return
       }
-      messages.value.push({ role: 'user', text: value })
+      messages.value=[...messages.value.slice(-19),{ role: 'user', text: value }]
       question.value = ''
       busy.value = true
       scrollDown()
       const epoch = props.courseId
-      const contextId = teacher && lastStudent.value && PRONOUN.test(value) ? lastStudent.value.id : null
+      controller=new globalThis.AbortController()
+      const contextId = teacher && lastStudent.value && PRONOUN.test(value.replace(/其他|他人|他们|她们/g, ''))
+        ? lastStudent.value.id : null
       try {
-        const data = await api.ask(epoch, value, contextId)
-        if (props.courseId !== epoch) return
+        const data = await api.ask(epoch, value, contextId, range, context, controller.signal)
+        if (disposed || props.courseId !== epoch) return
         if (data.student) lastStudent.value = data.student
+        else if (data.intent === 'clarify') lastStudent.value = null
         messages.value.push({ role: 'assistant', card: data })
         if (Array.isArray(data.suggestions) && data.suggestions.length) suggestions.value = data.suggestions
       } catch (failure) {
-        if (props.courseId !== epoch) return
+        if (disposed || failure.name==='AbortError' || props.courseId !== epoch) return
         error.value = failure.message || '提问失败，请重试。'
       } finally {
-        if (props.courseId === epoch) busy.value = false
-        scrollDown()
+        if (!disposed && props.courseId === epoch) busy.value = false
+        scrollDown(true)
       }
     }
 
     function act(action) {
-      if (action?.kind === 'ask' && action.payload?.question) return send(action.payload.question)
+      if (action?.kind === 'ask' && action.payload?.question) {
+        const range = action.payload.from && action.payload.to ? action.payload : null
+        return send(action.payload.question, range)
+      }
       emit('action', action)
     }
 
     watch(() => props.courseId, () => {
+      controller?.abort();labContext.value=null
       messages.value = [welcome()]
       suggestions.value = defaults
       question.value = ''
@@ -158,6 +171,12 @@ export const AssistantView = {
       busy.value = false
       lastStudent.value = null
     })
+    watch(()=>props.entry,entry=>{
+      if(!entry)return
+      labContext.value=entry.lab_context??null
+      if(entry.question){send(entry.question,null,labContext.value);emit('entry-consumed')}
+    },{immediate:true})
+    onUnmounted(()=>{disposed=true;controller?.abort()})
 
     function cardNode(card) {
       if (!card) return h('p', {}, '（没有拿到回答，请重试）')
@@ -175,6 +194,12 @@ export const AssistantView = {
       return h('div', { class: 'assistant-card' }, [
         h('h3', {}, card.title || '回答'),
         h('p', { class: 'assistant-answer' }, card.answer || ''),
+        (card.steps??[]).length>0&&h('ol',{class:'assistant-steps'},card.steps.map((text,index)=>h('li',{key:index},text))),
+        (card.diagnostics??[]).length>0&&h('div',{class:'assistant-diagnostics'},[
+          h('h4',{},'当前接线检查'),h('ul',{},card.diagnostics.map((item,index)=>h('li',{key:index},item.message))),
+        ]),
+        (card.references??[]).length>0&&h('ul',{class:'assistant-references'},card.references.map((item,index)=>h('li',{key:index},
+          item.url&&/^https:\/\/www\.ti\.com\//.test(item.url)?h('a',{href:item.url,target:'_blank',rel:'noopener noreferrer'},item.title):item.title))),
         charts.length > 0 && h('div', { class: 'assistant-charts' }, charts),
         facts.length > 0 && h('dl', { class: 'assistant-facts' }, facts),
         (card.caveats ?? []).length > 0 && h('ul', { class: 'assistant-caveats' },
@@ -185,7 +210,9 @@ export const AssistantView = {
           }, action.label))),
         (facts.length > 0 || card.window) && h('p', { class: 'assistant-source' }, [
           sources.length ? `数据来源：${sources.join(' / ')}` : '没有引用统计数据',
-          card.window ? ` · 窗口：最近 ${card.window.days} 天` : '',
+          card.window ? ` · 窗口：${card.window.label || `最近 ${card.window.days} 天`}` : '',
+          card.window?.from && card.window?.to
+            ? ` · ${paperTime(card.window.from)} 至 ${paperTime(card.window.to)}（不含结束时刻）` : '',
         ].join('')),
       ])
     }
@@ -220,17 +247,18 @@ export const AssistantView = {
             class: 'assistant-form',
             onSubmit: event => { event.preventDefault(); send(question.value) },
           }, [
+            h('small', {}, '时间可写：本周、本月、最近7天，或 2026-11-01至2026-11-20；不写则统计最近28天。'),
             h('input', {
               value: question.value,
               maxlength: 200,
-              placeholder: teacher ? '例如：这个月哪一章最需要补课？' : '例如：ALU 是做什么的？',
+              placeholder: teacher ? '例如：哪个知识点最薄弱？' : '例如：ALU 是做什么的？',
               'aria-label': '向教学助手提问',
               onInput: event => { question.value = event.target.value },
             }),
             h('button', { type: 'submit', disabled: busy.value }, busy.value ? '思考中…' : '提问'),
           ]),
           h('p', { class: 'assistant-note' },
-            '回答只引用本课程已记录的统计和已发布知识点；数据不足时会明确说明，不编造数字，也不自动改成绩。'),
+            '回答引用本课真实统计、已发布知识或标明来源的实验资料。接线检查基于提问时的设计快照，不代表仿真通过，不自动修改成绩。'),
     ])
   },
 }

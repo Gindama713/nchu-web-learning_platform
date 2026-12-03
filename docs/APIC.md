@@ -1,5 +1,23 @@
 # 中央处理器课程学习系统接口契约
 
+## 自由电路作品（2026-12-02，SPEC-009 配套学习区）
+
+以下路径均以 `/api/v1` 为前缀，使用统一会话、Origin、CSRF、`data/request_id` 和错误信封。作品仅属于当前用户，无课程成绩、提交或评测副作用。
+
+| 方法与路径 | 输入 | 响应 |
+|---|---|---|
+| GET `/circuit-projects` | 无 | 当前用户最近更新的作品摘要数组，最多 30 项 |
+| POST `/circuit-projects` | `{title,document}` | 201，作品详情，revision=1 |
+| GET `/circuit-projects/{id}` | 无 | 自己的作品详情 |
+| PUT `/circuit-projects/{id}` | `{title,document,revision}` | 更新详情，revision 加一；旧 revision 为 409 REVISION_CONFLICT |
+| DELETE `/circuit-projects/{id}` | `{revision}` | `{deleted:true}`；版本冲突为 409 |
+
+摘要为 `{id,title,revision,created_at,updated_at}`；详情增加 `document`。他人作品及不存在的作品统一 404。标题 trim 后 1—80 字，单账号 30 件，满额 409 PROJECT_LIMIT；请求体超过 256 KiB 为 413 FILE_TOO_LARGE。旧版本删除同样返回 409，禁止静默覆盖或删掉他人后续修改。
+
+`document={schema_version:1,components:[{id,type,x,y,label,params}],wires:[{id,from,to}]}`。器件最多 128、导线最多 512；ID 仅 1—64 位 ASCII 字母/数字/下划线/连字符，各自唯一。坐标为 0—12000 有限数，名称最长 80 字。端口身份为 `component_id:port_name`，按前后端共享的 `frontend/js/digital-catalog.json` 校验类型、方向与位宽；只能 out→in、同宽、每个输入一个驱动源。未知字段/元件/端口/参数、重复 ID、多重驱动、越界输入值均 400 VALIDATION_ERROR。
+
+SWITCH/CONST/LED 参数固定 `{width,value}`，width∈{1,2,3,4,8}，value 为该位宽内非负整数；ROM16X8/RAM16X8 参数固定 `{words:[16个0—255整数]}`，其余器件 params={}。布尔值不作为整数。只保存设计、输入和初始存储内容，不保存运行中的寄存器/RAM/波形，不接受用户脚本。操作入口与模型边界见 [数字电路实验室](DIGITAL_LAB.md)。
+
 版本0.6，需求设计已完成团队评审；框架探针可运行，SPEC-005主体实现已接入001/公共迁移，受控真实API链通过本地及CI；其他业务按各模块记录区分设计和运行。接口统一前缀 /api/v1。模块编号、实验逻辑及判分以PRD为准，持久化以DBD为准。005实际验证及阻塞见[SPEC-005实施记录](SPEC-005_IMPLEMENTATION.md)。
 
 ## 1 公共协议
@@ -32,7 +50,7 @@
 
 | 方法与路径 | data返回 | 当前语义 |
 |---|---|---|
-| GET /health | `{web_ready,db_ready,grader_ready,status,grader_configured}` | `db_ready`仅表示SQLite可连接，非迁移完成；`grader_ready=false`且`status=degraded`，故当前503。`grader_configured`仅表示JAR路径存在，不能代替真实判分。 |
+| GET /health | `{web_ready,db_ready,engine_ready,worker_ready,grader_ready,status,maintenance,queued,running,worker_state,engine_check_at}` | db_ready核对迁移校验和；engine_ready要求固定JAR身份及300秒内真实自检；worker_ready要求45秒内有效心跳。仅全部就绪且非维护时200，否则503。不返回文件路径或密钥。 |
 | GET /modules | `[{spec,name,group}]` | 返回公开模块导航目录，不含用户数据；当前页面统一标记“待实现”。 |
 
 ## 2 身份与课程接口 SPEC-001
@@ -91,6 +109,8 @@ GET /auth/session的expires_at与服务端闲置超时一致。
 | PATCH /knowledge-points/{id} | title?,content?,example?,published?,is_foundational? | Knowledge | T；变更触发索引版本更新 |
 | GET /courses/{id}/knowledge-points | q?，chapter_id?，分页 | Knowledge列表 | L，学生只看已发布 |
 | GET /knowledge-points/{id} | 无 | Knowledge及is_bookmarked、progress | L |
+| POST /knowledge-points/{id}/images | multipart:file，PNG/JPEG≤5MiB | 201 {file_id,token,url} | T；先保存知识点；文件不可跨知识点引用 |
+| GET /knowledge-points/{id}/images/{file_id} | 无 | 图片字节，private/no-store/nosniff | L；学生仅可读取已发布且正文/例题仍引用的本知识点图片，否则404 |
 | PUT /knowledge-points/{id}/bookmark | bookmarked:bool | {bookmarked} | S；幂等 |
 | PUT /knowledge-points/{id}/progress | completed:bool | {completed,updated_at} | S；该状态只代表学习进度自报 |
 | GET /courses/{id}/leave-requests | task_id?,status?,分页 | Leave列表 | T班级/S本人；业务规则见第3节考勤审批；空结果见第1节分页 |
@@ -117,7 +137,7 @@ GET /courses/{id}/chapters提供分页{id,title,position}，排序position升序
 
 Knowledge列表、创建、更新和详情共享字段：`id,chapter_id,title,content,example,published,is_foundational,content_revision`；详情另有`is_bookmarked`及`progress:{completed,completed_at}`。未完成/无记录时`completed=false,completed_at=null`。`PUT progress`的`updated_at`为本次操作UTC时间，重复完成保留原`completed_at`。它是自报进度，不是掌握度或成绩。
 
-正文/例题输入最长5000字符；保存时富文本仅保留p/br/b/strong/i/em/u/ul/ol/li/pre/code/blockquote/sub/sup/h2/h3标签，去除全部属性及其他标签，文本转义。公式可用sub/sup或文本，图片、链接和主动内容暂不支持。title仍按公共1—100字符约束。未知写字段、非JSON布尔状态、空PATCH拒绝400。
+正文/例题输入最长5000字符；保存时富文本仅保留p/br/b/strong/i/em/u/ul/ol/li/pre/code/blockquote/sub/sup/h2/h3标签，去除全部属性及其他标签，文本转义。公式可用sub/sup或文本；图片上传后以 `[[image:文件ID]]` 引用，仅允许本知识点的 knowledge_image 文件。详情另返回 content_html/example_html，由服务端将有效引用展开为受鉴权的同源图片；编辑仍使用原始 content/example。外部img、链接和主动内容不接受；旧数据无效引用显示占位。撤回发布或移除引用后学生不能继续读取图片。title仍按公共1—100字符约束。未知写字段、非JSON布尔状态、空PATCH拒绝400。
 
 知识创建`content_revision=1`，持久字段实际变化时在同事务递增；相同值PATCH不递增。发布/下架、基础标记变更均纳入revision。011应每次从当前已发布集合及各知识revision派生语料版本；005不创建索引或返回旧索引。章节新增/重排递增`chapters_revision`，仅改名不改变排序revision。
 
@@ -343,6 +363,8 @@ Submission公开模型：id、experiment_version_id、filename（清洗后的展
 | GET /submissions/{id}/file | 无 | 原始.circ字节下载 | 本人/T；强制附件，不内联XML |
 | POST /experiment-versions/{id}/test-suites | cases:[{label,visibility,group_code,steps}] | {id,version,status:draft,total_count} | T；学生不能访问；每组至少一例；返回scoring_groups；不接受weight/engine_version/limits覆盖 |
 | PUT /experiment-versions/{id}/judge-profile | top_circuit,port_schema,allowed_components,engine_version,limits | JudgeProfile:{id,...入参} | T；仅含circuit模式的draft实验版本，首次创建、后续更新本版本唯一配置；仅wiring或已发布版本409；受管理员允许引擎/最大限额限制 |
+| GET /experiment-versions/{id}/judge-profile | 无 | JudgeProfile或null | T；读取现存配置，包含canonical_sha256 |
+| GET /experiment-versions/{id}/grading-template | 无 | {profile,cases,groups,note} | T；EXP-01/02/04公开可编辑范例，不替代教师补充边界用例 |
 | POST /experiment-versions/{id}/reference-files | file（.circ），kind:correct/known_wrong | {file_id,sha256,kind} | T；与学生文件同样隔离校验，教师身份不绕过沙箱 |
 | POST /test-suites/{id}/validations | reference_file_id,negative_file_id | 202 {validation_id,status:queued} | T；异步验证标准电路全过、已知错误电路至少一项失败 |
 | GET /test-suite-validations/{id} | 无 | {id,status,reference_result,negative_result,error_code} | T；status=queued/running/passed/failed/system_error |
@@ -352,7 +374,7 @@ Submission公开模型：id、experiment_version_id、filename（清洗后的展
 | PUT /experiment-versions/{id}/active-test-suite | test_suite_id,revision | {test_suite_id,revision:旧值+1} | T；同版本已发布且验证有效；事务校验，revision过期409 |
 | GET /experiment-versions/{id}/reference-files | 分页 | {file_id,kind,sha256}列表 | T |
 
-steps为有序向量数组：step_no、inputs（除CLK以外的输入标签→整型）、expected（输出标签→整型或明确允许的X/Z）、clock_event（none/rising/falling）。每个case就是独立sequence，先初始化并同步复位；case内保持状态。inputs禁止CLK；输入先稳定，再施加clock_event，传播稳定后采样。相同方向边沿连续出现必须插入反向边沿，不隐式制造边沿。组合ALU不复位，clock_event固定none。不能把“无关位”默认应用于所有输出。上述为平台内部测试契约，实际转换至固定引擎格式由适配层承担，不能让学生提供CLI参数。
+port_schema 为 {inputs:{标签:位宽},outputs:{标签:位宽},clock?:"CLK"}；数据端口1—8位、输入输出标签不重叠，clock是独立1位输入标签。clock参与配置哈希及上传预检，省略时保持旧无时钟配置的哈希兼容。steps为有序向量数组：step_no、inputs（数据输入标签→整型）、expected（输出标签→整型或明确允许的X/Z）、clock_event（none/rising/falling）。含边沿必须显式配置clock。每集最多128个case，每例最多1024步；每个case是独立sequence，时序例先初始化并同步复位，case内省略数据输入保持前值。inputs禁止CLK及clock标签；输入先稳定，再施加clock_event，传播稳定后采样。相同方向边沿连续出现必须插入反向边沿，不隐式制造边沿。组合ALU不复位，clock_event固定none。适配器在边沿前插入输出不计分的稳定行，边沿行断言期望；X输出转为引擎的显式无关值，不能默认应用于所有输出。不能让学生提供CLI参数。
 
 测试集draft也作为一次完整快照保存；修改用例创建新draft版本，不允许复用旧验证报告。评分组及组内等权按PRD定义，使用group_code；组满分由固定实验模板生成，不接受客户端weight或组满分。每个group至少一个case，所有必需评分组齐全才可验证发布。教师验证任务与学生任务共用限额沙箱但分别持久化，不能拿教师标准答案当学生成绩。
 
@@ -367,7 +389,7 @@ latest_run为该submission创建序号最大的run；effective_run为最大序�
 
 ## 8 运维接口及契约变更
 
-GET /health仅返回{web_ready,db_ready,grader_ready,status}，任一必需单元不可用返回503，不返回路径或版本敏感信息。GET /admin/grading-runs支持status、分页，仅A；POST /admin/grading-runs/{id}/retry仅A、reason必需、产生新run、不改旧结果。GET /admin/audit-events仅A，按actor、action、日期分页。
+GET /health返回第1节列出的分项健康及维护状态，任一必需单元不可用返回503，不返回路径或密钥。维护标记按数据库持久化，除health外API全部503；不提供业务写入例外。GET /admin/grading-runs支持status、分页，仅A；POST /admin/grading-runs/{id}/retry仅A、reason必需、产生新run、不改旧结果。GET /admin/audit-events仅A，按actor、action、日期分页。
 
 接口破坏性修改先更新本契约、PRD验收与DBD，再评审开发；已发布实验/测试版本不原地改。前端、后端及测试负责人在同一PR记录兼容与迁移影响。系统运行中外部客户端不得调用worker内部领任务/续租逻辑，它不暴露为公网API。
 
@@ -544,7 +566,7 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 
 | 接口 | 权限 | 说明 |
 |---|---|---|
-| POST /courses/{id}/assistant/ask | T/S | body `{question, student_id?}`。`question` 1—200 字符；`student_id` 只有教师可传，且必须为本课在读学生。成功 200 返回回答对象；字段缺失/超长/多余字段 400；学生传 `student_id` 403；非本课成员或学生不属于本课 404 |
+| POST /courses/{id}/assistant/ask | T/S | body `{question, student_id?, from?, to?, lab_context?}`。`question` 1—200 字符；`student_id` 只有教师可传，且必须为本课在读学生。`from/to` 必须成对、带时区、采用半开区间、跨度不超过366天且结束不晚于现在，优先于问题中的时间。成功 200；非法范围/字段 400；学生传 `student_id` 403；非本课成员或参数指定学生不属于本课 404。上下文与请求大小见16.5 |
 
 响应 `data`：
 
@@ -555,10 +577,12 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 | facts[] | `{label,value,unit,note?,source}`。`source` 取 `010A / 010B / 011 / 014`，界面按它标出处 |
 | caveats[] | 数据源不可用或样本不足时的明确说明；有该字段就表示这部分没算 |
 | matches[] | 仅知识问答：`{knowledge_id,title,excerpt,similarity}`，top 3，`similarity` 6 位小数 |
-| actions[] | `{kind,label,payload}`，`kind` 取 `navigate`（切页签）、`practice`（去练习）、`warning_run`（生成预警批次）；助手只给按钮，执行仍走原接口 |
+| actions[] | `{kind,label,payload}`，`kind` 取 `navigate`（切页签）、`practice`（去练习）、`warning_run`（生成预警批次）、`ask`（澄清追问）、`open_lab`（打开指定实验）；助手只给按钮，执行仍走原接口 |
 | charts[] | 可选图表数据，0—2 张，见 16.4。没有可画的数据时是空数组，界面不画空占位 |
 | suggestions[] | 当前角色的追问建议 |
-| algorithm_version / window / source_until | `assistant-rules-v1`；默认最近 28 天半开区间；事实截止时刻 |
+| algorithm_version / window / source_until | `assistant-rules-v4`；window 含 `from/to/days/label/explicit`。默认最近28天，支持本周/这周、本月/这个月、最近N天（1—366）、`YYYY-MM-DD至YYYY-MM-DD`；自然日按上海时间，日期结束日包含全天并截到现在。本周从周一零点起。未指定范围的最近点名查询仅针对最新已结算任务，window 的 from/to/days 为 null；事实截止时刻为 source_until |
+
+教师问题中的完整学号未匹配到本课程有效学生时，返回 `intent=clarify`、标题“未找到该学生”，facts/charts 为空，不回退班级统计。重名选人动作的 payload 附原 from/to，前端选择后继续使用原区间。未支持的“昨天/上周”等时间表达返回400并提示可用格式，不静默改成28天。
 
 ### 16.2 意图与口径
 
@@ -585,11 +609,13 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 | 学生 | knowledge_qa | PC 是什么、为什么要用补码、ALU 的作用 | 011 top 3，未命中明确说没有 |
 | 学生 | clarify | 以上都不命中且不像知识问句 | 4 个候选问题（`actions.kind=ask`） |
 
-**姓名/学号匹配**：先按 6—20 位数字精确匹配学号，再按姓名包含匹配；重名（如「王伟」与「王伟民」）只保留最长匹配，仍不唯一时按学生名单顺序取第一个。学生视角永远不进入教师意图，问题里出现别人姓名也只查本人。
+**姓名/学号匹配**：按注册规则支持 8—20 位字母或数字的完整学号，优先于姓名。姓名在同一文本位置优先匹配最长名称（「王伟民」不误命中「王伟」），不同位置明确提到的学生均保留。若匹配多位学生（含重名），返回 `clarify`、空 facts/charts 和最多 5 个带学号的 `ask` 候选，不任取一人或退回班级统计。候选问题带唯一学号，再次查询仍校验当前课程成员资格。点名某个学生或通过指代查询「没签到」时返回该生考勤，而不是全班缺勤名单。学生视角仍只查本人。
 
-**多轮指代**：教师请求可带 `student_id`，但只有问题里出现「他/她/该生/这个学生/这位同学/刚才那位」等指代词时才生效，避免班级问题被上一位学生劫持。命中后响应返回 `student:{id,name,student_no}`，前端据此显示「正在问：莫涛」并提供清除。学生永远不能传 `student_id`（403）。
+**多轮指代**：教师请求可带 `student_id`，只有问题里出现「他/她/该生/这个学生/这位同学/刚才那位/这名学生/那名学生/那位同学/此人」时才生效。前后端使用同一组词；班级问题不继承学生。命中后返回 `student:{id,name,student_no}`，前端显示目标并提供清除；需要澄清时清除旧目标，避免把「他/她」接到上一个人。学生永远不能传 `student_id`（403）。
 
 **问法回归**：`tests/test_assistant_phrasings.py` 固定约 130 条口语说法（每个意图 6—12 条），任何分类规则改动都必须让这组测试保持全绿；新增意图或高频说法先加进用例再改词表。
+
+指代识别排除「其他/他人/他们/她们」中的「他/她」，这些泛指不会继承上一位学生。图表入口只接受有限数字，null/缺失/非数字不转为零；真实数值 0 仍保留。
 
 ### 16.3 硬规则
 
@@ -597,7 +623,7 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 - **不越权**：学生忽略任何 `student_id`（直接 403），只按会话身份取数；教师传的 `student_id` 必须在本课在读名单内。
 - **不落库**：接口只读。反复提问不产生 `analysis_run`、不写审计业务表，课堂并发提问不会和考勤/投票抢写锁。
 - **动作不绕过校验**：`warning_run` 只是让前端调用原 `POST /courses/{id}/warning-runs`（带幂等键），助手本身没有写权限。
-- **不是大模型**：`algorithm_version=assistant-rules-v1`，意图靠固定关键词表，回答靠模板拼接。相似度、掌握度、到勤率都不是概率或预测。
+- **不是大模型**：`algorithm_version=assistant-rules-v4`，意图靠固定关键词表，回答靠模板拼接。相似度、掌握度、到勤率都不是概率或预测。
 
 ### 16.4 图表协议（charts[]）
 
@@ -618,3 +644,18 @@ GET /alu74181/compute?a=&b=&op=add|sub 返回单次运算，a、b 必须是 0—
 3. **每答最多 2 张**（`assistant_charts.MAX_CHARTS`），按调用方给的优先级截断，避免回答变成仪表盘。
 
 各意图的图表：`class_overview` 到勤环形 + 按周折线；`attendance` / `my_attendance` / `student_attendance` 到勤环形；`session_absence` 本次到课构成；`weak_knowledge` / `advice` / `my_progress` / `next_practice` 掌握度条形；`at_risk` 命中原因条形（一人可多条，不画环形以免总数被误读）；`class_scores` 各类平均分条形；`my_scores` 已评分百分比条形；`my_attempts` 对错环形 + 错题知识点条形；`knowledge_qa`、`clarify` 不出图。
+
+### 16.5 实验学习上下文（v4）
+
+可选 `lab_context={lesson_id?,document?,selected_component_id?}`。`lesson_id` 为实验目录中的12个标识之一，空串表示自由搭建；`document` 使用作品接口的 schema v1，最多128器件/512导线，逐项检查类型、位宽、单驱动、端口和存储内容。选中器件必须属于该文档。未知字段、客户端附加的成绩/仿真结果均400。整个请求最多256 KiB，超出413；其他鉴权、Origin、CSRF与时间范围约束沿用16.1。
+
+`intent=lab_assistance` 可附 `steps[]`、`diagnostics[]{component_id,port,message}`、`references[]{title,url?}`、`retrieval_algorithm=qa-tfidf-v1`；`open_lab` 动作 payload 为 `{lesson_id}`，仅打开对应实验。无足够匹配时 `intent=clarify`。原理与步骤来自共享实验指导；器件资料引用现有 TI 数据手册，RAM/CPU 明确为教学模型。诊断仅报告提问快照中确定的悬空端口和直接控制输入，不执行电路、不读取他人作品、不返回成绩。
+
+已发布知识检索每次先检查当前语料，按 SHA-256 内容版本复用现有不可变 TF-IDF 索引；变更/撤回后不使用旧内容。缓存只存课程语料索引，不存个人答案。前端问答由用户触发，切课/卸载取消请求；实验入口只消费一次，返回助手不会自动重复提问。
+基础概念补充（2026-12-03）：本课已发布语料无匹配时，PC、IR、ALU、RAM/ROM、寄存器和CPU概念可检索平台基础资料；`matches`增加`source_type=platform_core,source=平台基础资料`，内部负数knowledge_id不代表本课知识点。课程权限先行校验，不读未发布语料；事实来源明确区分011与平台资料。纯知识/实验指导的`window=null`，统计仍使用原时间口径。
+
+## 数字电路课堂展示补充（2026-12-03）
+
+`GET /api/v1/courses/{course_id}/digital-presentation`：仅本课成员读取，返回`revision,active,teacher_id,updated_at,frame`；无展示时`revision=0,active=false,frame=null`。可传`after_revision`，相同时返回`unchanged=true`并省略frame。响应`Cache-Control: no-store`。
+
+`PUT /api/v1/courses/{course_id}/digital-presentation`：本课教师、同源和CSRF校验。请求`{revision,active,frame?}`，开启/更新需frame，结束禁止frame。revision冲突409；非法快照400；最大256KiB。frame字段：`title,mode(lesson|free),lesson_id,step,document,tick,clock,values,memories`；document复用作品schema v1，values完整覆盖合法端口且符合位宽，memories仅包含每颗RAM的16个运行字节。服务端存展示快照，不执行客户端代码，不作为成绩。每课仅一条最新帧，开始/结束审计，普通帧不逐条审计。

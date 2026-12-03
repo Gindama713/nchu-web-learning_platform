@@ -7,6 +7,7 @@
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { PollClient } from './poll-client.js'
+import { createPoller } from './polling.js'
 
 export const TYPE_TEXT = { single: '单选', multiple: '多选', boolean: '判断' }
 export const typeText = kind => TYPE_TEXT[kind] ?? kind
@@ -176,27 +177,38 @@ export const PollPanel = {
     const donut = computed(() => donutSlices(report.value?.counts ?? [], donutTotal.value))
     const line = computed(() => cumulativeLine(report.value?.timeline ?? []))
 
-    async function load() {
+    async function load(signal, strict = false) {
       if (!props.courseId) { polls.value = []; return }
+      const course = props.courseId
       try {
-        const data = await client.list(props.courseId)
+        const data = await client.list(course, 'all', { signal })
+        if (signal?.aborted || props.courseId !== course) return false
+        const changed = JSON.stringify(polls.value) !== JSON.stringify(data.items)
         polls.value = data.items
         error.value = ''
         // 列表是新的对象，正在看的那一场要换成同一场的新快照，否则状态还停在「进行中」
         if (selected.value) {
           selected.value = data.items.find(item => item.id === selected.value.id) ?? selected.value
         }
+        return changed
       } catch (failure) {
+        if (failure.name === 'AbortError') return false
         error.value = failure.message
+        if (strict) throw failure
       }
     }
-    async function refreshReport() {
+    async function refreshReport(signal, strict = false) {
       if (!selected.value) { report.value = null; return }
+      const id=selected.value.id,course=props.courseId
       try {
-        report.value = await client.results(selected.value.id)
+        const data=await client.results(id,{signal})
+        if(signal?.aborted||selected.value?.id!==id||props.courseId!==course)return
+        report.value = data
       } catch (failure) {
+        if(failure.name==='AbortError')return
         report.value = null
         error.value = failure.code === 'FORBIDDEN' ? '投完票才能看分布。' : failure.message
+        if(strict)throw failure
       }
     }
     async function look(poll) {
@@ -317,7 +329,7 @@ export const PollPanel = {
       selected.value = null
       report.value = null
       form.taskId = ''
-      load()
+      panelPoller.stop(); panelPoller.start(); panelPoller.wake()
     })
     watch(detailFilter, () => { detailsShown.value = 30 })
     // 判断题只有两个固定选项、恒为一个答案；从别的题型切过来要把残留清掉
@@ -331,18 +343,14 @@ export const PollPanel = {
     }, { immediate: true })
 
     // 老师在盯一场投票时 5 秒刷一次；页面切后台就停，避免全班一起把开发服务器刷爆。
-    let timer = 0
-    let tick = 0
-    onMounted(async () => {
-      await load()
-      timer = globalThis.setInterval(async () => {
-        if (typeof document !== 'undefined' && document.hidden) return
-        tick += 1
-        if (selected.value?.open) await refreshReport()
-        if (tick % 2 === 0 || !selected.value) await load()
-      }, 5000)
-    })
-    onBeforeUnmount(() => globalThis.clearInterval(timer))
+    const panelPoller = createPoller(async signal => {
+      const changed = await load(signal, true)
+        if (!signal.aborted&&selected.value?.open) await refreshReport(signal,true)
+      return changed || Boolean(selected.value?.open)
+    }, { base:5000, max:30000, active:()=>Boolean(props.courseId),
+      onError:(_failure,paused)=>{ if(paused)error.value='更新已暂停，请重新进入此分区或切回页面重试。' } })
+    onMounted(() => { panelPoller.start(); panelPoller.wake() })
+    onBeforeUnmount(() => panelPoller.stop())
 
     return {
       polls, error, notice, busy, opened, selected, report, detailFilter, detailsShown, form,
@@ -562,21 +570,25 @@ export const PollModal = {
     const limit = computed(() => maxPicks(poll.value))
     const canSubmit = computed(() => Boolean(poll.value) && chosen.value.length > 0 && !busy.value)
 
-    async function scan() {
+    async function scan(signal, strict = false) {
       if (!props.courseId || result.value) return
+      const course = props.courseId
       try {
-        const data = await client.openPolls(props.courseId)
+        const data = await client.openPolls(course, { signal })
+        if (signal?.aborted || props.courseId !== course) return false
         const fresh = data.items.filter(item => item.can_vote && !dismissed.value.includes(item.id))
         // 学生自己点开的这一场：轮询不要顶掉它（点过「稍后」的也已经被他主动叫回来了）
-        if (pinned.value && poll.value) return
+        if (pinned.value && poll.value) return true
         pinned.value = false
         const next = fresh[0] ?? null
-        if (next?.id !== poll.value?.id) {
+        const changed = next?.id !== poll.value?.id
+        if (changed) {
           chosen.value = []
           error.value = ''
         }
         poll.value = next
-      } catch { /* 轮询失败不打断页面：下一轮还会再试 */ }
+        return changed || Boolean(next)
+      } catch (failure) { if (strict && failure.name !== 'AbortError') throw failure }
     }
     function pick(option) {
       const moved = togglePick(poll.value, chosen.value, option.id)
@@ -614,6 +626,7 @@ export const PollModal = {
     function closeResult() {
       result.value = null
       error.value = ''
+      scanner.start();scanner.wake()
     }
 
     // 学生点列表里的「投票」：直接开这一场。列表项和浮层用的是同一份渲染数据，字段一致。
@@ -635,19 +648,14 @@ export const PollModal = {
       result.value = null
       chosen.value = []
       dismissed.value = []
+      scanner.stop(); scanner.start(); scanner.wake()
     })
 
-    let timer = 0
-    onMounted(() => {
-      scan()
-      // 投票弹窗 8 秒扫一次就够（老师发题到学生弹出有几秒延迟不影响演示）；
-      // 后台页面不扫，全班同时开页面时不再制造请求风暴。
-      timer = globalThis.setInterval(() => {
-        if (typeof document !== 'undefined' && document.hidden) return
-        scan()
-      }, 8000)
-    })
-    onBeforeUnmount(() => globalThis.clearInterval(timer))
+    const scanner = createPoller(signal=>scan(signal,true), {base:8000,max:30000,
+      active:()=>Boolean(props.courseId) && !result.value,
+      onError:(_failure,paused)=>{ if(paused)error.value='课堂提醒更新已暂停，切回页面可重试。' }})
+    onMounted(() => { scanner.start(); scanner.wake() })
+    onBeforeUnmount(() => scanner.stop())
 
     return { poll, result, chosen, error, busy, blocked, limit, canSubmit, scan, pick, dismiss, submit,
       closeResult, typeText, percent }

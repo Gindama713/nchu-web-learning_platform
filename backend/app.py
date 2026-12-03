@@ -1,6 +1,7 @@
 """Flask entry point. Business blueprints own their routes and tables."""
 
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -11,6 +12,7 @@ import click
 from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
+from werkzeug.utils import safe_join
 
 from backend.apis import (
     alu,
@@ -19,9 +21,11 @@ from backend.apis import (
     attempts,
     attendance,
     circuit_lab,
+    circuit_projects,
     classroom,
     courses,
     demo,
+    digital_presentation,
     experiments,
     grading,
     identity,
@@ -93,6 +97,7 @@ def create_app(config=None):
         COOKIE_SECURE=environment == "production",
         DATABASE_PATH=database,
         UPLOAD_ROOT=os.environ.get("UPLOAD_ROOT", "instance/uploads"),
+        AUTO_CLEANUP=os.environ.get("AUTO_CLEANUP", "1" if environment == "production" else "0") == "1",
     )
     if config:
         app.config.update(config)
@@ -101,7 +106,7 @@ def create_app(config=None):
                       recognition.bp, questions.bp, papers.bp, attempts.bp, practices.bp, quizzes.bp,
                       resources.bp, experiments.bp, preparations.bp, demo.bp, wiring.bp, alu.bp, logs.bp,
                       recommendations.bp, grading.bp, classroom.bp, seat_swap.bp, circuit_lab.bp,
-                      polls.bp, assistant.bp):
+                      polls.bp, assistant.bp, circuit_projects.bp,digital_presentation.bp):
         app.register_blueprint(blueprint, url_prefix="/api/v1")
     if not app.config.get("TESTING"):
         # SPEC-018：Web 进程每5秒扫描过期运行/排队超时（DBD 第7节）。
@@ -131,6 +136,10 @@ def create_app(config=None):
 
     @app.before_request
     def protect_writes():
+        from backend.operations import in_maintenance
+        if (request.path.startswith("/api/v1/") and request.path != "/api/v1/health"
+                and in_maintenance(app.config["DATABASE_PATH"])):
+            raise ApiError(503, "MAINTENANCE", "System is in maintenance; retry after reopening")
         if request.path.startswith("/api/v1/") and request.method in ("POST", "PATCH", "PUT", "DELETE"):
             if not trusted_origin(request.headers.get("Origin")):
                 raise ApiError(403, "CSRF_FAILED", "Untrusted origin")
@@ -183,12 +192,13 @@ def create_app(config=None):
     @app.get("/api/v1/health")
     def health():
         db_ready = database_ready(app.config["DATABASE_PATH"])
-        # SPEC-018：固定 JAR 存在且身份可校验才视为评测就绪；清理失败禁止新任务。
-        from backend.engines.grading import grader_ready
-        ready = grader_ready()
-        status = "ready" if db_ready and ready else "degraded"
-        return result({"web_ready": True, "db_ready": db_ready, "grader_ready": ready,
-                       "status": status},
+        from backend.operations import in_maintenance
+        from backend.runtime import health_details
+        details = health_details(app.config["DATABASE_PATH"])
+        maintenance = in_maintenance(app.config["DATABASE_PATH"])
+        status = "maintenance" if maintenance else "ready" if db_ready and details["grader_ready"] else "degraded"
+        return result({"web_ready": True, "db_ready": db_ready, **details,
+                       "maintenance": maintenance, "status": status},
                       200 if status == "ready" else 503)
 
     @app.get("/api/v1/modules")
@@ -228,6 +238,22 @@ def create_app(config=None):
                 db.close()
         click.echo("Administrator created")
 
+    from backend.operations import register_commands
+    register_commands(app)
+
+    @app.cli.command("engine-check")
+    @click.option("--sandbox", type=click.Choice(["native", "bubblewrap"]), default="bubblewrap" if os.name == "posix" else "native")
+    def engine_check(sandbox):
+        from backend.runtime import check_engine
+        executor = None
+        if sandbox == "bubblewrap":
+            from backend.sandbox import bubblewrap_executor
+            executor = bubblewrap_executor
+        state = check_engine(app.config["DATABASE_PATH"], executor=executor)
+        click.echo("Engine self-test passed" if state["ready"] else "Engine self-test failed: " + state["error"])
+        if not state["ready"]:
+            raise click.ClickException("Grader cannot be declared ready")
+
     serve_frontend(app)
     return app
 
@@ -253,7 +279,19 @@ def serve_frontend(app):
 
     @app.get("/assets/<path:name>")
     def frontend_asset(name):
-        return send_from_directory(dist / "assets", name)
+        compressed = safe_join(str(dist / 'assets'),name+'.gz')
+        use_gzip = request.accept_encodings.quality('gzip')>0 and compressed and Path(compressed).is_file()
+        response = send_from_directory(dist/'assets',name+'.gz' if use_gzip else name,
+                                       mimetype='text/javascript' if name.endswith('.js') else 'text/css' if name.endswith('.css') else None)
+        response.vary.add('Accept-Encoding')
+        if use_gzip:
+            response.headers['Content-Encoding']='gzip'
+        if re.fullmatch(r'.+-[A-Za-z0-9_-]{8}\.(js|css)',name):
+            response.cache_control.no_cache=False
+            response.cache_control.public=True
+            response.cache_control.max_age=31536000
+            response.cache_control.immutable=True
+        return response
 
     @app.get("/favicon.ico")
     def frontend_favicon():

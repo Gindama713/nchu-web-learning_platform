@@ -73,7 +73,7 @@ def _sequential_step(state):
     n = state["step"] + 1
     clock = state["clock"] ^ 1
     d_in = n & 0xFF
-    enable = (n >> 8) & 1
+    enable = 1 if n % 8 < 5 else 0
     q = state["q"]
     if clock == 1 and enable:
         q = d_in
@@ -146,7 +146,7 @@ def _memory_step(state):
 _CPU_ROM = [
     0xA9, 0x05,   # LDA #5
     0x69, 0x03,   # ADC #3
-    0x8D, 0x00, 0x02,  # STA $0200
+    0x8D, 0x20, 0x00,  # STA $0020，位于教学模型的 256 字节 RAM 内
     0xA9, 0x00,   # LDA #0
     0x4C, 0x00, 0x00,  # JMP $0000
 ]

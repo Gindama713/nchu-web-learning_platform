@@ -43,8 +43,8 @@ export class PollClient {
     return this.token
   }
 
-  async read(path) {
-    return (await this.open(path)).data
+  async read(path, options = {}) {
+    return (await this.open(path, options)).data
   }
 
   async write(path, method, payload) {
@@ -67,21 +67,21 @@ export class PollClient {
     throw last
   }
 
-  async list(courseId, status = 'all') {
-    const body = await this.open(`/courses/${courseId}/polls?status=${status}&page_size=50`)
+  async list(courseId, status = 'all', options = {}) {
+    const body = await this.open(`/courses/${courseId}/polls?status=${status}&page_size=50`, options)
     return { items: body.data, total: body.total }
   }
 
-  openPolls(courseId) {
-    return this.list(courseId, 'open')
+  openPolls(courseId, options = {}) {
+    return this.list(courseId, 'open', options)
   }
 
   get(id) {
     return this.read(`/polls/${id}`)
   }
 
-  results(id) {
-    return this.read(`/polls/${id}/results`)
+  results(id, options = {}) {
+    return this.read(`/polls/${id}/results`, options)
   }
 
   create(courseId, payload) {

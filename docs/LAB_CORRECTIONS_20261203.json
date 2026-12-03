@@ -1,0 +1,55 @@
+{
+  "browser": [
+    {
+      "channel": "chrome",
+      "palette_drag_zoom": [
+        0.5,
+        1,
+        2
+      ],
+      "click_no_add": true,
+      "outside_cancel": true,
+      "touch_drag_390": true,
+      "ram_edit_write_follow": true,
+      "teacher_student_restore_copy_end": true,
+      "no_inactive_display_queries": true,
+      "errors": []
+    },
+    {
+      "channel": "msedge",
+      "palette_drag_zoom": [
+        0.5,
+        1,
+        2
+      ],
+      "click_no_add": true,
+      "outside_cancel": true,
+      "touch_drag_390": true,
+      "ram_edit_write_follow": true,
+      "teacher_student_restore_copy_end": true,
+      "no_inactive_display_queries": true,
+      "errors": []
+    }
+  ],
+  "display_readers": 150,
+  "display_requests": 450,
+  "errors": 0,
+  "display_elapsed_s": 1.342,
+  "display_p95_ms": 406.69,
+  "display_median_ms": 222.93,
+  "scope": "Windows localhost Waitress, temporary synthetic course DB; 150 HTTP sessions, not 150 browser processes or classroom acceptance",
+  "validation": {
+    "backend_total": 594,
+    "backend_first_run_passed": 593,
+    "backend_first_run_environment_errors": 1,
+    "backend_isolated_rerun_passed": 1,
+    "frontend_passed": 322,
+    "guided_steps_per_browser": 45,
+    "browsers": [
+      "chrome",
+      "msedge"
+    ],
+    "lint_docs_build": "passed"
+  },
+  "backend_environment_note": "SubmissionTest git init failed after a Windows empty GIT_CONFIG_VALUE_0 was lost; only that test reran successfully with command-local GIT_CONFIG_COUNT=0, no product/test code workaround."
+}

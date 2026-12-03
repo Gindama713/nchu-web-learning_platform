@@ -324,14 +324,17 @@ test('F14 可访问性：每个开关都有 aria-label 与 aria-pressed', async 
 
 test('F15 模拟内核：7485 / 74181 全组合自洽', async () => {
   await check('F15', '电路模拟数值正确性',
-    '7485 全 2048 组合三路互斥完备；74181 全 512 组合 F=(A±B)&15', async () => {
+    '7485 全 2048 组合遵守 TI 级联功能表；74181 全 512 组合 F=(A±B)&15', async () => {
       const rows7485 = truthTable('7485')
       assert.equal(rows7485.length, 2048, '7485 组合数错误')
       for (const row of rows7485) {
-        assert.equal(row.gt + row.eq + row.lt, row.a === row.b ? row.i_lt + row.i_eq + row.i_gt : 1,
-          `7485 输出不合法 A=${row.a} B=${row.b}`)
+        // 独立的八行级联基准，顺序为 ILT、IEQ、IGT；输出 GT、EQ、LT。
+        const cascade = [[1,0,1],[1,0,0],[0,1,0],[0,1,0],[0,0,1],[0,0,0],[0,1,0],[0,1,0]]
+        const truth = row.a > row.b ? [1,0,0] : row.a < row.b ? [0,0,1]
+          : cascade[(row.i_lt << 2) | (row.i_eq << 1) | row.i_gt]
+        assert.deepEqual([row.gt,row.eq,row.lt],truth)
         const expected = row.a > row.b ? 'A>B' : row.a < row.b ? 'A<B'
-          : (row.i_gt ? 'A>B' : row.i_eq ? 'A=B' : row.i_lt ? 'A<B' : '无有效输出')
+          : (truth[0] && truth[2] ? '非互斥输出' : truth[0] ? 'A>B' : truth[1] ? 'A=B' : truth[2] ? 'A<B' : '无有效输出')
         assert.equal(row.relation, expected, `7485 关系错误 A=${row.a} B=${row.b}`)
       }
       const rows74181 = truthTable('74181')

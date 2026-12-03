@@ -275,3 +275,7 @@
   .clab-grid.wide .clab-doc, .clab-grid.wide .clab-panel { grid-column: auto; grid-row: auto; }
   .clab-bench-head { font-size: .64rem; letter-spacing: 0; }
 }
+
+/* 未初始化提示折叠成一行，展开才显示完整说明 */
+.clab-alert summary { cursor: pointer; font-weight: 600; }
+.clab-alert[open] summary { margin-bottom: 6px; }

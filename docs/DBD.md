@@ -1,5 +1,17 @@
 # 中央处理器课程学习系统数据库设计
 
+## 课堂并发与助手缓存（2026-12-02）
+
+本次不新增业务表。`db-upgrade` 完成校验/迁移后配置 SQLite WAL，保留 `synchronous=FULL` 与外键约束；Web 保持一个空闲连接，避免逐请求关闭最后连接而反复创建/检查点日志。写入仍使用既有短事务与有界等锁，不降低成绩、答卷或作品的持久性。备份、恢复使用现有 SQLite backup/维护流程，不能在运行中仅复制主库或删除 `-wal/-shm` 文件。
+
+课程知识索引以当前已发布语料的 SHA-256 版本作失效条件，复用进程内 `qa_cache`；实验指导是共享静态 JSON 的 TF-IDF 索引。没有新建个人答案表或跨用户结果缓存；电路上下文经作品 schema 校验，仅用于本次只读回答。全量回归包含备份、恢复、锁争用与权限验证；压测的 SQL 计数只在独立脚本临时服务启用，不记录 SQL 正文或凭据。
+
+## 自由实验作品表（2026-12-02）
+
+迁移 `028_circuit_projects.sql` 增加 `circuit_project(id PK,owner_id FK→user,title,document_json,revision,created_at,updated_at)`。标题约束 1—80 字，revision 正整数、初始 1，owner_id/updated_at DESC 联合索引支持每人最近作品列表。JSON 为 APIC“自由电路作品”的已校验设计，不含运行快照或课程成绩。
+
+读写删除均按 owner_id 限定；创建在 BEGIN IMMEDIATE 内检查每账号 30 件上限，修改/删除在同一事务检查 revision 并记录 audit_event。冲突回滚，不覆盖已有设计；删除为用户明确触发的作品删除，课程/实验版本、成绩和连线提交均不受影响。本表沿用 SQLite 备份与维护流程，不改动已有迁移。详见 [数字电路实验室](DIGITAL_LAB.md)。
+
 版本0.6，需求设计已完成团队评审，数据库SQLite；本文为逻辑与约束设计，无建表代码。所有实体按PRD规格及APIC字段实现。每张未特别声明的业务表含id INTEGER主键、created_at TEXT UTC时间；可变表另含updated_at。FK表示外键，NN表示非空，UQ表示唯一，JSON为经应用验证结构后保存的TEXT，不用JSON代替核心外键关系。2026-11-08 补充第10周 schema（`user.class_name`、`gesture_hash`、`class_seat`、`attendance_seat`、`classroom`、`seat_swap_request`、`access_log`），六份主文档基线版本不变；2026-11-09 追加 026：手势图案改存 `attendance_task.gesture_hash`。
 
 ## 1 数据关系
@@ -190,6 +202,8 @@ circuit版本在draft阶段允许尚无judge_profile行；版本表不保存客�
 | test_suite_validation | suite_id FK,profile_sha256,suite_sha256,jar_sha256,reference_file_id FK,reference_sha256,negative_file_id FK,negative_sha256,status,result_json,worker_token,lease_until,sandbox_id,started_at,finished_at | status=queued/running/passed/failed/system_error；passed需要正确全过、反例至少功能失败，不接受反例system_error/超时作验证成功 |
 | reference_file | experiment_version_id FK,file_id FK,kind | kind=correct/known_wrong；UQ(experiment_version_id,file_id)；验证文件均属同实验 |
 
+2026-11-25：port_schema_json 新增可选 clock 标签，独立1位且不得与数据端口重叠；参与配置快照/哈希，不改表结构，旧无clock配置哈希不变。知识图片复用file_object，purpose固定为knowledge_image:知识点ID；正文/例题仅存受约束的[[image:文件ID]]引用，展示HTML由服务端派生，不放宽任意HTML属性。无新增SQL迁移。
+
 test_case不保存weight或sequence_id，一例即一独立序列，组内等权。test_suite.scoring_groups_json由PRD固定模板生成，不允许客户端覆盖。每份draft内容不可变，更新创建新版本。judge_profile是engine/limits的唯一配置源，另存canonical_sha256（包含端口、白名单、限制、引擎身份）；实验发布后profile冻结。验证证书字段见本节test_suite_validation，旧证书不能授权变更后的配置。
 初始worker并发1，利用SQLite短事务原子领取最早queued任务，将其条件更新为running并生成worker_token和lease_until。仿真在事务之外执行。续租和写结果时在同一事务同时检查status=running、worker_token一致及数据库UTC当前时间<lease_until；失联worker的迟到结果不能覆盖已结束任务。now≥lease_until时禁止续租/提交，即使尚未回收；Web每5秒及worker启动/领任务前执行条件回收，同规则处理test_suite_validation。回收将旧run终结为system_error，重试另建run，不能把旧行重新置queued并覆盖历史。
 
@@ -207,6 +221,8 @@ grading_run增加部分唯一索引：同submission_id在status IN ('queued','ru
 被成绩/实验版本引用的用户、课程、题目、文件、测试集禁止级联删除，采用active/archived字段。个人收藏等从属临时记录可按政策清理。运行工作目录完成即清理，调试日志最长7天且脱敏；成绩/原始电路/过程至少保留至验收后90天。公开演示数据不含真实学号之外的无关个人信息；导出默认只有教学所需字段。
 
 备份使用SQLite一致性备份机制，或维护模式停写并正确处理WAL后备份，不能仅复制正在写入的.db主文件。数据库、上传资源与电路原件组成同一备份集，清单含schema版本、文件SHA和时间。恢复后运行完整性/外键检查，并验证至少一份资源、一份电路报告及一段连线记录可读。
+
+2026-11-23 本地运维实现：数据库旁保存maintenance标记及操作锁；engine/worker JSON状态仅为有时效的运行证据，不替代业务表。备份manifest含迁移版本与校验和，恢复仅发布到新目录且默认维护。清理只删过期session及至少90天以前的access_log，每批有上限，不清理audit_event/成绩/文件/分析快照。访问日志按数据库隔离内存缓冲，失败重试与溢出可观测，强杀仍可能丢失尾部，不能作为可靠持久队列。无需新增或修改已应用SQL迁移。命令见[RUNTIME_OPERATIONS](RUNTIME_OPERATIONS.md)。
 
 迁移带版本和校验和，先备份和副本演练。增加字段先兼容旧数据，删除/重命名不得未经数据迁移直接上线。恢复数据库前保留当前状态，明确恢复点之后新增提交的处置；只回退代码不能自动撤销数据库变更，具体见CHG-RB。
 
@@ -240,3 +256,5 @@ C04独立迁移和带数据备份副本的完整性/外键、HTTP错题/原键�
 SPEC-008/C05a不新增quiz、答卷、成绩或通知表，不修改已应用迁移。专用发布复用006b的quiz空review_at约束；原paper、冻结名单、保密检查、paper.publish审计及冻结学生的quiz提醒共用BEGIN IMMEDIATE事务。通知复用notification的UQ(user_id,event_key)，target_type固定quiz，target_id为原paper.id，event_key为quiz.published:{paper_id}；普通paper发布quiz也用同一事件身份。失败全部回滚，转入/退出不改历史名单或通知身份。paper/quiz仍共用006c的paper_attempt成功快照和同一attempt/answer事实。实施及验证边界见[SPEC-008实施记录](SPEC-008_IMPLEMENTATION.md)。
 
 SPEC-008/C05b复用既有表和冻结触发器，不增加迁移。逐题统计对paper_participant、唯一attempt、固定paper_item及answer在一个BEGIN读事务内聚合，不随当前成员变化漂移分母，不写入成绩或analysis_run。均分用已定分AVG，避免多个合法大分值的整数SUM溢出；漏答0分参与，pending NULL排除。选项分布仅投影原选择题value_json，按原选项顺序返回。显式review在BEGIN IMMEDIATE中复核会话/教师、published quiz及now≥end_at，原review_at从null更新为now且追加quiz.review审计；并发重试保留原时刻，只记一次，审计失败回滚review_at。普通定时quiz已有非null review_at不改动；其余内容/时间仍冻结。答案及解析释放仍经006全版本身份保护，不以截止替代讲评；原提交成功快照不被批分或review改写。
+
+数字电路展示迁移029新增`digital_presentation`：`course_id`为主键和课程外键，`teacher_id`为用户外键，`revision>0`，`active`限0/1，`frame_json`为经完整电路/端口/字节校验的展示快照，`updated_at`为UTC时间。每课仅保留一帧；写入采用revision比较并在同一短事务重新校验教师权限。它不引用作答/评分表，不构建成绩副本。原028作品表与已应用迁移保持原样。

@@ -161,9 +161,11 @@ export function rankChart(items, options = {}) {
     const barY = rowTop + (rowHeight - barHeight) / 2
     const barW = Math.max(1, (value / top) * trackW)
     const label = String(item.label ?? '')
+    const truncated = label.length > 11
     nodes.push({
       kind: 'text', x: trackX - 12, y: barY + barHeight * 0.78, anchor: 'end',
-      text: label.length > 11 ? label.slice(0, 10) + '…' : label, size: 11, fill: INK,
+      text: truncated ? label.slice(0, 10) + '…' : label, size: 11, fill: INK,
+      title: truncated ? label : undefined,
     })
     nodes.push({ kind: 'rect', x: trackX, y: barY, width: trackW, height: barHeight, rx: barHeight / 2, fill: '#eef2f8' })
     nodes.push({
@@ -212,7 +214,7 @@ export function chartNode(node) {
   return h('text', {
     x: node.x, y: node.y, 'font-size': node.size, fill: node.fill,
     'text-anchor': node.anchor, 'font-weight': node.bold ? 700 : 400,
-  }, node.text)
+  }, node.title ? [h('title', {}, node.title), node.text] : node.text)
 }
 
 export const chartColors = {

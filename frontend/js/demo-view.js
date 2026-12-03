@@ -2,6 +2,7 @@
 // 状态由后端 demo.py 的场景引擎推进，这里只渲染服务端返回的 state，不在前端推算电路结果。
 import { h, onMounted, onUnmounted, ref } from 'vue'
 import { DemoClient, cpuCycles, demoActions, demoPresets } from './demo-client.js'
+import { createPoller } from './polling.js'
 
 const INK = '#182436'
 const MUTED = '#60718a'
@@ -380,9 +381,10 @@ export const DemoView = {
     const running = ref(false)
     const viewing = ref(null)
     const viewError = ref('')
-    let timer = null
+    let follower = null
     let runTimer = null
     let inFlight = false
+    let disposed = false
 
     function applySession(session) {
       current.value = session
@@ -424,34 +426,40 @@ export const DemoView = {
       if (!latest && current.value && !current.value.active) { /* 保留查看最近的已关闭会话 */ }
     }
 
-    async function refreshCurrent(force = false) {
+    async function refreshCurrent(force = false, signal = undefined) {
       if (!current.value) return
-      const next = await api.session(current.value.id)
+      const id=current.value.id
+      const next = await api.session(id,null,{signal})
+      if(signal?.aborted||current.value?.id!==id)return false
       // 结束演示不推进 revision，只把 active 置 0；只比 revision 的话学生端
       // 永远同步不到「已关闭」，页面会一直停在「进行中」。
       if (force || next.revision !== current.value.revision || next.active !== current.value.active) {
         applySession(next)
+        return true
       }
+      return false
     }
 
     function startTimer() {
       stopTimer()
-      timer = globalThis.setInterval(async () => {
-        if (typeof document !== 'undefined' && document.hidden) return
-        if (!following.value || !current.value?.active) return
-        try { await refreshCurrent() } catch { /* 轮询失败不打断演示 */ }
-      }, 4000)
+      if(disposed)return
+      follower=createPoller(signal=>refreshCurrent(false,signal),{base:4000,max:12000,
+        active:()=>Boolean(following.value&&current.value?.active),
+        onError:(_failure,paused)=>{if(paused)error.value='演示同步已暂停，请重新跟随或切回页面。'}})
+      follower.start()
     }
 
     function stopTimer() {
-      if (timer) { globalThis.clearInterval(timer); timer = null }
+      follower?.stop();follower=null
     }
 
     async function boot() {
       courses.value = []
       sessions.value = []; current.value = null
       await api.verifySession()
+      if(disposed)return
       courses.value = await api.courses()
+      if(disposed)return
       if (!courses.value.some(item => String(item.id) === courseId.value)) {
         courseId.value = courses.value.length ? String(courses.value[0].id) : ''
       }
@@ -549,7 +557,7 @@ export const DemoView = {
     }
 
     onMounted(() => { boot().catch(failure => { error.value = failure.message }) })
-    onUnmounted(() => { stopTimer(); stopRun() })
+    onUnmounted(() => { disposed=true;stopTimer(); stopRun() })
 
     const state = () => current.value?.state ?? null
 
@@ -606,7 +614,7 @@ export const DemoView = {
           h('p', { class: 'demo-message' }, state()?.message ?? ''),
           running.value && h('p', { class: 'demo-hint', role: 'status' },
             '连续运行中：每 1.2 秒推进一拍，画面实时刷新；点「停止连续」或「暂停」结束。'),
-          !teacher && h('p', { class: 'demo-hint' }, '学生端只读，每 2 秒自动同步教师推进的状态。'),
+          !teacher && h('p', { class: 'demo-hint' }, '学生端只读，自动同步教师推进的状态；无变化时降低查询频率。'),
         ]) : h('p', { class: 'demo-placeholder' },
           teacher ? '选择场景后点击「开始新演示」。' : '当前课程还没有进行中的课堂演示。'),
 

@@ -59,3 +59,14 @@ test('后端校验失败时把可读信息交给界面', async () => {
   const client = new AssistantClient({ id: 7, role: 'teacher' }, fetcher)
   await assert.rejects(() => client.ask(3, '考勤'), error => error.status === 404 && error.message === '课程不存在')
 })
+
+test('电路快照与取消信号同时送入认证和提问，不附带他人身份',async()=>{
+  const {calls,fetcher}=stub({
+    '/api/v1/auth/session':()=>ok({user:{id:9,role:'student'},csrf_token:'token'}),
+    '/api/v1/courses/3/assistant/ask':()=>ok({intent:'lab_assistance'}),
+  })
+  const controller=new globalThis.AbortController(),context={lesson_id:'counter'}
+  await new AssistantClient({id:9,role:'student'},fetcher).ask(3,'检查接线',null,null,context,controller.signal)
+  assert.ok(calls.every(call=>call.options.signal===controller.signal))
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body),{question:'检查接线',lab_context:context})
+})

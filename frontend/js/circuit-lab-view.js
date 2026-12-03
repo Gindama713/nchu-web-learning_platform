@@ -297,13 +297,13 @@ export const CircuitLabView = {
       <div v-if="error" class="clab-alert error" role="alert">
         读取电路定义失败：{{ error }}。后端未就绪时不会白屏，点击「重新加载」可恢复。
       </div>
-      <div v-else-if="!dataReady" class="clab-alert warn" role="status">
-        <strong>后台数据未初始化，以下数据缺失：</strong>
-        <span>{{ missing.length ? missing.join(' / ') : '课程与实验业务数据' }}</span>
-        <p>电路模拟、开关控制与验算不依赖后台数据，仍可正常使用；提交记录仅保存在本次会话。
+      <details v-else-if="!dataReady" class="clab-alert warn" role="status">
+        <summary>后台数据未初始化：部分实验数据缺失（电路模拟与验算不受影响）</summary>
+        <p>当前缺少：{{ missing.length ? missing.join(' / ') : '课程与实验业务数据' }}。
+          电路模拟、开关控制与验算不依赖后台数据，仍可正常使用；提交记录仅保存在本次会话。
           需要完整判分与统计时，请由教师创建课程/实验/测试集，或运行
           <code>python scripts/seed_teacher_course.py</code> 初始化课程。</p>
-      </div>
+      </details>
 
       <div class="clab-grid" :class="{ wide }" v-if="experiment">
         <section class="clab-doc">
@@ -516,7 +516,7 @@ export const CircuitLabView = {
                   :class="{ on: inputs[row.key] === 1 }" :aria-label="row.label"
                   @click="onControl(row, inputs[row.key] === 1 ? 0 : 1)">
                   {{ inputs[row.key] === 1 ? '1' : '0' }}</button>
-                <span v-else class="clab-mono">{{ output.s3s2s1s0 }}</span>
+                <span v-else class="clab-mono">{{ output[row.output_key || 's3s2s1s0'] }}</span>
               </td>
               <td class="clab-hint-cell">{{ row.hint || (inputs[row.key] ?? '—') }}</td>
             </tr>

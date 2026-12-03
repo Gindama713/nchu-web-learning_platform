@@ -67,7 +67,8 @@ test('filters stay disabled until the course list is ready', async t => {
 test('renders real zero vs unknown, text escapes, and stores only snapshot pointer', async t => {
   const { root, memory } = await mount(t)
   assert.match(content(root), /75.00%/)
-  assert.match(content(root), /本人完成进度无数据/)
+  // 教师视角没有「本人完成进度」：该个人指标不再以「无数据」摆在教师统计里
+  assert.doesNotMatch(content(root), /本人完成进度/)
   assert.match(content(root), /<script>教学标题/)
   assert.equal(all(root).some(n => n.type === 'script'), false)
   assert.deepEqual(JSON.parse(memory.get('010b-snapshot:1:teacher')), { course: '3', run: 17 })
