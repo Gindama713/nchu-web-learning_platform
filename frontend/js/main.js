@@ -146,6 +146,7 @@ createApp({
     // 后台业务数据就绪状态：空库登录后给出明确引导，避免「登录成功却一片空白」。
     const readiness = ref(null)
     const message = ref('')
+    let overviewController = null
     // 顶栏与登录页共用一条状态文案：按内容区分成功/失败配色，并在几秒后自动淡出
     const messageTone = computed(() => /不正确|失败|错误|不一致|必填|请先|不能|无法|超时|拒绝/.test(message.value) ? 'error' : 'ok')
     let messageTimer = 0
@@ -259,6 +260,7 @@ createApp({
     watch([recordTask, recordStatus, recordQuery], () => { recordsShown.value = 40 })
 
     function clearCourse() {
+      overviewController?.abort()
       assistantEntry.value=null
       courseEpoch += 1
       courseId.value = null
@@ -754,21 +756,25 @@ createApp({
     // 概览四块统计只需任务/请假与成员总数：先轻量拉一遍，避免首登「课程成员 0」。
     async function loadOverviewStats() {
       const currentUser = user.value, id = courseId.value
-      if (!currentUser || !id) return
+      if (!currentUser || !id || tab.value !== 'course') return
+      overviewController?.abort()
+      const controller = new globalThis.AbortController()
+      overviewController = controller
+      const options = { signal: controller.signal }
       try {
         const base = `/api/v1/courses/${id}`
         const [taskRows, leaveRows] = await Promise.all([
-          readApi(`${base}/attendance-tasks?page_size=100`),
-          readApi(`${base}/leave-requests?page_size=100`),
+          readApi(`${base}/attendance-tasks?page_size=100`, undefined, options),
+          readApi(`${base}/leave-requests?page_size=100`, undefined, options),
         ])
         let memberTotal = null
         if (currentUser.role === 'teacher') {
           // readApi 只回 data 数组，人数在列表响应的 total 字段里，直接取一次
-          const response = await fetch(`${base}/members?page=1&page_size=1`)
+          const response = await fetch(`${base}/members?page=1&page_size=1`, options)
           const body = await response.json()
           if (response.ok) memberTotal = Number(body.total ?? 0)
         }
-        if (user.value !== currentUser || courseId.value !== id) return
+        if (controller.signal.aborted || tab.value !== 'course' || user.value !== currentUser || courseId.value !== id) return
         tasks.value = taskRows
         leaves.value = leaveRows
         if (memberTotal !== null) membersTotal.value = memberTotal
@@ -780,7 +786,7 @@ createApp({
       courseBusy.value = true
       try {
         if(tab.value==='stats')await act(refreshCourse, '课程已加载。')
-        else await loadOverviewStats()
+        else if (tab.value === 'course') await loadOverviewStats()
       } finally {
         courseBusy.value = false
       }
@@ -788,6 +794,7 @@ createApp({
       if (tab.value==='stats'&&user.value?.role === 'student') await act(loadSwaps, '')
     }
     watch(tab,name=>{
+      if (name !== 'course') overviewController?.abort()
       // 换页签回到页首，别停在上一页的中段
       window.scrollTo(0, 0)
       if(name==='course'&&courseId.value)loadOverviewStats()
@@ -1189,7 +1196,7 @@ createApp({
       // 页面还留着旧 records，就会变成「我明明没签到，按钮却不见了」。
       document.addEventListener('visibilitychange', refreshVisible)
     })
-    onUnmounted(()=>{livePoller.stop();window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
+    onUnmounted(()=>{livePoller.stop();overviewController?.abort();window.clearTimeout(messageTimer);window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
     return { user, practiceEntry, openRecommendedPractice, message, messageTone, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
       legacyOpen,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
       demoStudentNo, fillTeacher, fillStudent,

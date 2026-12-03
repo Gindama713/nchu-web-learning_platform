@@ -17,6 +17,13 @@ from tests import test_knowledge_integration
 
 
 class QAAlgorithmTest(TestCase):
+    def test_block_excerpt_spacing_preserves_the_original_retrieval_preprocessing(self):
+        html='<h2>程序计数器 PC</h2><p>下一条<b>指令</b>地址</p><p>A &amp; B<br>保持</p>'
+        self.assertEqual(qa.readable_text(html),'程序计数器 PC 下一条指令地址 A & B 保持')
+        self.assertEqual(qa.strip_html(html),'程序计数器 PC下一条指令地址A & B保持')
+        matches,_=qa.rank_matches([{'id':1,'content':html}],[.8],1)
+        self.assertEqual(matches[0]['excerpt'],qa.readable_text(html))
+
     def test_nfkc_html_case_entities_and_whitespace(self):
         self.assertEqual(qa.preprocess('<p>ＰＣ\t\n ALU &amp; &#xFF21;CC</p>'),
                          '程序计数器 算术逻辑单元 & 累加器')

@@ -46,6 +46,12 @@ def browser_check(playwright,channel,base,password,output):
     expect(student_lab.get_by_role('button',name='跟随老师',exact=True)).to_be_enabled()
     # Entering the laboratory does not subscribe to a classroom display.
     assert not any('/digital-presentation' in url for _,_,url in requests),requests
+    assert not any(any(path in url for path in ['/attendance-tasks','/leave-requests','/members?']) for _,_,url in requests),requests
+    # Keep the teammate's accurate overview count, without loading it on lab entry.
+    teacher.get_by_role('tab',name='课程与通知',exact=True).click()
+    expect(teacher.locator('.sum-tile').filter(has_text='课程成员').locator('strong')).to_have_text('151')  # 150 students + teacher
+    teacher.get_by_role('tab',name='实验与演示',exact=True).click()
+    expect(lab.locator('.dlab-lesson h3')).to_contain_text('161')
     original=(lab.locator('.dlab-node').count(),lab.locator('.dlab-wire').count())
     lab.get_by_role('button',name='自由搭建',exact=True).click()
     lab.get_by_role('button',name='实验课程',exact=True).click()
@@ -156,7 +162,7 @@ def browser_check(playwright,channel,base,password,output):
     before=len(requests);teacher.wait_for_timeout(14000)
     assert not any('/digital-presentation' in url for _,_,url in requests[before:]),requests[before:]
     assert not errors,errors
-    result={'channel':channel,'palette_drag_zoom':[.5,1,2],'click_no_add':True,'outside_cancel':True,'touch_drag_390':True,
+    result={'channel':channel,'overview_members':151,'lab_entry_has_no_overview_queries':True,'palette_drag_zoom':[.5,1,2],'click_no_add':True,'outside_cancel':True,'touch_drag_390':True,
             'ram_edit_write_follow':True,'teacher_student_restore_copy_end':True,'no_inactive_display_queries':True,'errors':errors}
     print(json.dumps(result,ensure_ascii=False),flush=True)
     for context in contexts:context.close()

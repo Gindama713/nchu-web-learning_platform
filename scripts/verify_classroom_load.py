@@ -182,6 +182,10 @@ def main():
                 reports=[]
                 assets=re.findall(r'(?:src|href)="(/assets/[^\"]+\.(?:js|css))"',(ROOT/'frontend/dist/index.html').read_text(encoding='utf-8'))
                 reports.append(phase('initial_static_download',users,[('GET',p,None,200) for p in ['/',*assets]]))
+                # The split production build loads these modules only on entry.
+                for name in ['digital-lab-view','assistant-view']:
+                    chunks=sorted((ROOT/'frontend/dist/assets').glob(name+'-*.js'))
+                    if chunks:reports.append(phase('lazy_'+name+'_download',users,[('GET','/assets/'+p.name,None,200) for p in chunks]))
                 reports.append(phase('simultaneous_lab_entry',users,[('GET','/api/v1'+p,None,200) for p in ['/auth/session','/courses?page_size=100','/notifications?page_size=100','/circuit-projects']]))
                 entry=['/auth/session','/courses?page_size=100','/notifications?page_size=100',
                        '/courses/1/attendance-tasks?page_size=100','/courses/1/leave-requests?page_size=100',

@@ -99,3 +99,7 @@ Chrome和Edge实测：0.5/1/2倍下从器件库拖入、画布外取消、390px�
 150个独立认证HTTP会话对最新展示版本完成450次读取，0错误，p95为406.69ms，三个并发批次共1.342秒；相同revision仅返回元信息。数据和环境见[检查结果](LAB_CORRECTIONS_20261203.json)。这是Windows本机Waitress与合成课程数据库检查，不能替代150台设备、真实网络或课堂验收。复现：构建后运行`python scripts/verify_lab_corrections.py`，输出位于忽略目录`test-tmp/lab-corrections/`。
 
 后端全量594项首次593通过，唯一错误是既有SubmissionTest临时Git仓库初始化因Windows宿主空GIT_CONFIG_VALUE_0传递丢失而失败；仅该测试在命令级设置GIT_CONFIG_COUNT=0后1项通过，未修改业务代码或测试来绕过断言。专项展示/助手30项通过；前端322项、ESLint、Ruff、文档链接和构建通过。沿用已有构建大于500kB的提示及gzip资源。本机预览副本已备份后应用029迁移；部署更新仍需执行db-upgrade。远端CI不在本机结论内。
+
+## 2026-12-04 组员更新整合
+
+已整合Nelpine的PR #93（develop `8dcb0c3`），保留摘录、统计、推荐与按需加载优化，并修复gzip动态模块不一致和实验入口多余概览查询。组员提交明细、需求逐项复核、本轮浏览器与150会话验证见[整合记录](TEAM_SYNC_20261204.md)和[结果](TEAM_SYNC_RESULTS_20261204.json)。本段更新不重算或覆盖前述历史测试记录。

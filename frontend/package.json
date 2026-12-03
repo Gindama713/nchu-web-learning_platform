@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "vite build",
+    "build": "vite build && node js/check-build.js",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "lint": "eslint js vite.config.js eslint.config.js",
     "test": "node --test --experimental-test-isolation=none"

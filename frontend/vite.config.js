@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite'
 import { gzipSync } from 'node:zlib'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 // 后端地址：开发时 Flask 跑在本机 5000；被占用时可用 VITE_API 覆盖（如 5001）
 const API = globalThis.process?.env?.VITE_API ?? 'http://127.0.0.1:5000'
@@ -20,9 +22,13 @@ export default defineConfig({
     __VUE_PROD_DEVTOOLS__: false,
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
   },
-  plugins:[{name:'precompress-classroom-assets',generateBundle(_options,bundle){
-    for(const item of Object.values(bundle))if(/\.(js|css)$/.test(item.fileName))
-      this.emitFile({type:'asset',fileName:item.fileName+'.gz',source:gzipSync(item.type==='chunk'?item.code:item.source)})
+  // Compress the bytes actually written: Vite rewrites async imports/preload maps
+  // after generateBundle hooks, so compressing there can ship obsolete JavaScript.
+  plugins:[{name:'precompress-classroom-assets',async writeBundle(options,bundle){
+    await Promise.all(Object.values(bundle).filter(item=>/\.(js|css)$/.test(item.fileName)).map(async item=>{
+      const path=join(options.dir,item.fileName)
+      await writeFile(path+'.gz',gzipSync(await readFile(path)))
+    }))
   }}],
   resolve: { alias: { vue: 'vue/dist/vue.esm-bundler.js' } },
   server: { proxy },
