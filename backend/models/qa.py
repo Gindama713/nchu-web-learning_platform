@@ -37,11 +37,41 @@ class PlainText(HTMLParser):
         self.parts.append(data)
 
 
+class ReadableText(PlainText):
+    """Extract text with word breaks at block boundaries.
+
+    The TF-IDF preprocessing only needs the characters, but excerpts shown back
+    to users glue a heading onto the paragraph that follows it unless block
+    tags become spaces (e.g. 「程序计数器 PC程序计数器（Program Counter…」).
+    """
+
+    BLOCK_TAGS = frozenset({
+        'p', 'div', 'br', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+        'section', 'article', 'table', 'tr', 'td', 'th', 'blockquote', 'pre',
+        'figure', 'figcaption', 'details', 'summary',
+    })
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BLOCK_TAGS:
+            self.parts.append(' ')
+
+    def handle_endtag(self, tag):
+        if tag in self.BLOCK_TAGS:
+            self.parts.append(' ')
+
+
 def strip_html(value):
     parser = PlainText()
     parser.feed(value)
     parser.close()
     return "".join(parser.parts)
+
+
+def readable_text(value):
+    parser = ReadableText()
+    parser.feed(value)
+    parser.close()
+    return re.sub(r"\s+", " ", "".join(parser.parts)).strip()
 
 
 def preprocess(value):
@@ -54,7 +84,7 @@ def rank_matches(rows, similarities, top_k):
     # Filter and sort raw doubles before display rounding; never round at the threshold.
     ranked = sorted(((row, float(score)) for row, score in zip(rows, similarities, strict=True)
                      if score >= 0.10), key=lambda item: (-item[1], item[0]["id"]))[:top_k]
-    matches = [{"knowledge_id": row["id"], "excerpt": strip_html(row["content"])[:200],
+    matches = [{"knowledge_id": row["id"], "excerpt": readable_text(row["content"])[:200],
                 "similarity": round(min(1.0, score), 6)} for row, score in ranked]
     return matches, [score for _, score in ranked]
 
