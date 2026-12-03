@@ -209,7 +209,10 @@ export const AnalyticsView = {
       const value = data.value, m = value.metrics
       const attendance = value.dimension === 'attendance'
       const labelSet = attendance ? attendanceLabels : labels
-      const keys = Object.keys(labelSet).filter(key => Object.hasOwn(m, key))
+      // 「本人完成知识点/进度」是学生个人指标；教师视角该字段恒为空，别摆一排「无数据」
+      const personalOnly = new Set(['completed_knowledge_count', 'progress'])
+      const keys = Object.keys(labelSet).filter(key => Object.hasOwn(m, key)
+        && !(props.user.role === 'teacher' && personalOnly.has(key)))
       // 考勤周趋势只带 6 个核心列，否则 11 列要横向拖。
       const seriesKeys = attendance
         ? ['expected_count', 'present_count', 'late_count', 'leave_count', 'absent_count', 'attendance_rate']
