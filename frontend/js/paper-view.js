@@ -1,3 +1,4 @@
+import { MetricChart } from './charts.js'
 import { cloneVNode, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { PaperClient, paperKinds, paperPayload, publicationPayload, windowStates } from './paper-client.js'
 import { AttemptView } from './attempt-view.js'
@@ -243,6 +244,10 @@ export const PaperView = {
           teacher() && button('智能组卷', () => startGeneration()),
         ]),
         h('p', `共 ${total.value} 份试卷`),
+        !props.quizOnly && rows.value.length>0 && h('div',{class:'metric-grid'},[
+          h(MetricChart,{title:'试卷类型构成',kind:'donut',note:'当前筛选的本页试卷，不代表全课程总量。',data:Object.entries(paperKinds).map(([kind,label])=>({label,value:rows.value.filter(p=>p.kind===kind).length}))}),
+          h(MetricChart,{title:'试卷开放状态',note:'当前筛选的本页试卷；开放状态由接口返回。',data:[{label:'草稿',value:rows.value.filter(p=>p.status==='draft').length},...Object.entries(windowStates).map(([state,label])=>({label,value:rows.value.filter(p=>p.status==='published'&&p.window_state===state).length}))]}),
+        ]),
         h('ul', { class: 'rows' }, rows.value.map(item => h('li', { key: item.id }, [
           button(`#${item.id} · ${item.title} · ${item.status === 'draft' ? '草稿' : windowStates[item.window_state]}`, () => run(ticket => open(item.id, ticket))),
         ]))),

@@ -3,7 +3,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { barChart, chartColorOf, chartColors, chartNode, donutChart, lineChart, rankChart } from './charts.js'
+import { barChart, chartColorOf, chartColors, chartNode, columnChart, donutChart, lineChart, rankChart } from './charts.js'
+
+test('通用柱图不丢弃零值，空值不补零，立体面不改变柱高',()=>{
+  const data=[{label:'零',value:0},{label:'两',value:2},{label:'缺失',value:null}]
+  const flat=columnChart(data),depth=columnChart(data,{depth:true})
+  const bars=chart=>chart.nodes.filter(n=>n.kind==='rect')
+  assert.equal(bars(flat).length,2)
+  assert.equal(bars(flat)[0].height,0)
+  assert.equal(bars(flat)[1].height,176)
+  assert.deepEqual(bars(flat).map(n=>n.height),bars(depth).map(n=>n.height))
+  assert.equal(depth.nodes.filter(n=>n.kind==='path').length,2)
+  assert.ok(columnChart([]).empty)
+  assert.ok(columnChart([{label:'非法',value:NaN}]).empty)
+})
 
 test('条形、柱状与折线悬停显示完整标签和原始值', () => {
   const rank = rankChart([{ label: '一二三四五六七八九十十一十二', value: 125 }])

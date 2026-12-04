@@ -1,3 +1,4 @@
+import { MetricChart } from './charts.js'
 import { cloneVNode, h, onMounted, reactive, ref } from 'vue'
 import { difficulties, emptyQuestion, QuestionClient, questionPayload, questionTypes } from './question-client.js'
 
@@ -155,20 +156,13 @@ export const QuestionBankView = {
         teacher() && button('编辑为新版本', () => edit(item), { disabled: busy.value || !knowledge.value.length }),
       ])
     }
-    // 题库分布：题型与难度各一行条形图，只统计当前筛选结果
+    // 题型环形图与难度立体柱图，只统计当前筛选结果的本页题目。
     function bars(title, labels, counts) {
-      const max = Math.max(1, ...Object.keys(labels).map(code => counts.get(code) ?? 0))
-      return h('div', { class: 'qb-chart' }, [
-        h('p', { class: 'qb-chart-title' }, title),
-        ...Object.entries(labels).map(([code, label]) => h('div', { class: 'qb-bar-row' }, [
-          h('span', { class: 'qb-bar-label' }, label),
-          h('div', { class: 'qb-bar-track' }, [
-            h('i', { class: 'qb-bar-fill', style: `width:${Math.round(((counts.get(code) ?? 0) / max) * 100)}%` }),
-          ]),
-          h('span', { class: 'qb-bar-value' }, String(counts.get(code) ?? 0)),
-        ])),
-      ])
+      return h(MetricChart,{title,kind:title==='题型分布'?'donut':'depth',
+        note:title==='难度分布'?'本页题目；立体效果仅改变外观，不增加数据维度。':'当前筛选结果的本页题目，按题型计数。',
+        data:Object.entries(labels).map(([code,label])=>({label,value:counts.get(code)??0}))})
     }
+
     function distribution() {
       const typeCount = new Map(), diffCount = new Map()
       rows.value.forEach(item => {

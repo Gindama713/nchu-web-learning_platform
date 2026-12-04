@@ -1,3 +1,4 @@
+import { MetricChart } from './charts.js'
 import { h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { PracticeClient, practicePayload } from './practice-client.js'
 import { questionTypes } from './question-client.js'
@@ -135,6 +136,10 @@ export const PracticeView = {
       mode.value === 'public' && select('练习课程', course.value, val => change(() => { course.value = val; tags.value = []; knowledge.value = '' }), courses.value.map(c => [String(c.id), c.title])),
       select('筛选错题或练习知识标签', knowledge.value, val => change(() => { knowledge.value = val }), [['', '全部标签'], ...tags.value.map(id => [String(id), tagLabel(id)])]),
       h('p', `共 ${total.value} 道${mode.value === 'wrong' ? '错题' : '公开练习题'}`),
+      mode.value==='wrong' && rows.value.length>0 && h('div',{class:'metric-grid'},[
+        h(MetricChart,{title:'错题掌握状态',kind:'donut',note:'当前筛选的本页错题；已掌握不代表从未答错。',data:[{label:'已掌握',value:rows.value.filter(q=>q.resolved).length},{label:'待重练',value:rows.value.filter(q=>!q.resolved).length}]}),
+        h(MetricChart,{title:'错题类型分布',note:'按本页错题题型计数，不按错答次数累加。',data:Object.entries(questionTypes).map(([type,label])=>({label,value:rows.value.filter(q=>q.type===type).length}))}),
+      ]),
       h('div',{class:'practice-workspace'},[
       h('div',{class:'practice-question-list'},[
       h('ul', { class: 'rows' }, rows.value.map(item => h('li', { key: item.id,class:selected.value?.id===item.id?'selected':'' }, [

@@ -1,3 +1,4 @@
+import { MetricChart } from './charts.js'
 import { h, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { AttemptClient, answerPayload, isAnswered, scorePayload } from './attempt-client.js'
 import { questionTypes } from './question-client.js'
@@ -193,6 +194,7 @@ export const AttemptView = {
         h('div', { class: 'attempt-summary', role: 'status' }, [h('strong', statusNames[item.status]),
           h('span', `总分：${item.score === null ? '待全部批阅' : item.score} / ${item.total_points}`),
           h('span', `已定分：${item.partial_score}`)]),
+        h(MetricChart,{title:'本卷逐题得分率',kind:'line',note:'按题号排列，不是时间趋势；待批阅题不绘制，零分保留。',data:item.answers.filter(a=>Number.isFinite(a.score)&&a.max_score>0).map(a=>({label:`第${questions.get(a.question_version_id)?.position??'?'}题`,value:Number((a.score/a.max_score*100).toFixed(2))}))}),
         h('p', `提交时间：${paperTime(item.submitted_at)}${teacher() ? ` · 学生 #${item.student_id}` : ''}`),
         button('重新加载此答卷', () => run(ticket => open(item.id, ticket))),
         conflict.value && h('p', { role: 'alert' }, '评分已被其他会话修改。请重新加载此答卷，再填写批阅。'),
@@ -240,6 +242,10 @@ export const AttemptView = {
         select('筛选评分状态', status.value, value => { status.value = value }, [['', '全部状态'], ...Object.entries(statusNames)]), submit('筛选答卷'),
       ]),
       (!props.paper||teacher()||total.value>0) && h('p', `共 ${total.value} 份答卷`),
+      !props.paper && rows.value.length>0 && h('div',{class:'metric-grid'},[
+        h(MetricChart,{title:'答卷评分状态',kind:'donut',note:'当前筛选的本页答卷；待批阅不记为零分。',data:Object.entries(statusNames).map(([status,label])=>({label,value:rows.value.filter(row=>row.status===status).length}))}),
+        h(MetricChart,{title:'已评分答卷分布',note:'仅本页已评分且满分大于0的答卷，按得分率分组。',data:[[0,60,'低于60%'],[60,80,'60—79%'],[80,90,'80—89%'],[90,101,'90—100%']].map(([min,max,label])=>({label,value:rows.value.filter(row=>row.status==='graded'&&Number.isFinite(row.score)&&row.total_points>0&&row.score/row.total_points*100>=min&&row.score/row.total_points*100<max).length}))}),
+      ]),
       h('ul', { class: 'rows' }, rows.value.map(item => h('li', { key: item.id }, button(
         `答卷 #${item.id} · ${statusNames[item.status]}${teacher() ? ` · 学生 #${item.student_id}` : ''}`,
         () => run(ticket => open(item.id, ticket)))))),

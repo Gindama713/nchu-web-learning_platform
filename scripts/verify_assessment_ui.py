@@ -51,6 +51,10 @@ def check(channel, playwright, output):
             nav = page.get_by_role('navigation', name='测评功能', exact=True)
             papers = page.locator('.paper-bank').first
             expect(papers.locator('.rows > li')).to_have_count(4)
+            expect(papers.get_by_role('img', name='试卷类型构成', exact=True)).to_be_visible()
+            counts = papers.locator('.metric-chart').filter(has_text='试卷类型构成').locator('tbody tr td:last-child').all_text_contents()
+            assert counts == ['2', '1', '1'], counts
+            papers.locator('.metric-grid').screenshot(path=str(output/f'{channel}-paper-charts.png'))
             # Only visited sections load; entering the exam hub does not fetch wrong/recommendation lists.
             assert not any('/wrong-questions?' in url or '/recommendations' in url for url in requests)
             papers.locator('.rows button').filter(has_text='综合作业').click()
@@ -69,6 +73,9 @@ def check(channel, playwright, output):
             form.screenshot(path=str(output/f'{channel}-answer-desktop.png'))
             nav.get_by_role('button', name='课程题库', exact=True).click()
             expect(page.locator('.question-bank .qb-total')).to_have_text('共 12 道题目')
+            expect(page.get_by_role('img', name='难度分布', exact=True)).to_be_visible()
+            assert page.locator('.question-bank .metric-chart').first.locator('tbody tr td:last-child').all_text_contents() == ['3', '3', '3', '3', '0']
+            page.locator('.question-bank .qb-stats').screenshot(path=str(output/f'{channel}-question-charts.png'))
             nav.get_by_role('button', name='试卷与考试', exact=True).click()
             expect(form.get_by_role('textbox', name='第 5 题作答', exact=True)).to_have_value('PC提供取指地址，IR保存当前指令。')
             page.set_viewport_size({'width': 390, 'height': 844})
@@ -111,6 +118,11 @@ def check(channel, playwright, output):
             page.set_viewport_size({'width': 1600, 'height': 1100})
             papers.get_by_role('button', name='重新加载此答卷', exact=True).click()
             expect(papers.locator('.attempt-summary')).to_contain_text('98 / 100')
+            expect(papers.get_by_role('img', name='本卷逐题得分率', exact=True)).to_be_visible()
+            rates = papers.locator('.metric-chart').filter(has_text='本卷逐题得分率').locator('tbody tr td:last-child').all_text_contents()
+            assert rates == ['100', '100', '100', '100', '90'], rates
+            nav.get_by_role('button', name='答卷记录', exact=True).click()
+            expect(page.get_by_role('img', name='答卷评分状态', exact=True)).to_be_visible()
             assert '参考答案' not in papers.locator('.attempt-result').inner_text()
             protected = student_api.call('GET', f'/papers/{seeded["exam"]}')['data']
             assert all('answer' not in q and 'explanation' not in q for q in protected['items'])
@@ -122,6 +134,9 @@ def check(channel, playwright, output):
             practice.get_by_role('button', name='提交本次练习', exact=True).click()
             expect(practice.locator('.practice-result')).to_contain_text('正确')
             expect(practice.locator('.rows > li').filter(has_text='程序计数器PC')).to_contain_text('已掌握')
+            expect(practice.get_by_role('img', name='错题掌握状态', exact=True)).to_be_visible()
+            resolved = practice.locator('.metric-chart').filter(has_text='错题掌握状态').locator('tbody tr td:last-child').all_text_contents()
+            assert resolved == ['1', '3'], resolved
             practice.screenshot(path=str(output/f'{channel}-wrong-resolved.png'))
             page.set_viewport_size({'width': 390, 'height': 844})
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -132,6 +147,7 @@ def check(channel, playwright, output):
             return {'channel': channel, 'seed_replay_without_duplicates': True, 'public_questions': 12, 'papers': 4,
                     'five_answer_types': True, 'subtab_preserves_answers': True, 'manual_score': 98,
                     'teacher_authors_question': True, 'wrong_repractice_resolved': True, 'protected_answers_hidden': True,
+                    'charts_match_api_facts': True,
                     'mobile_overflow': overflow, 'page_errors': errors, 'vue_warnings': warnings}
     finally:
         if process: stop_server(process)

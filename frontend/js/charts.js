@@ -1,5 +1,5 @@
 // 轻量 SVG 图表：零依赖，带入场动画（CSS 驱动，尊重 prefers-reduced-motion）。
-// 四种：柱状 barChart、横向条 rankChart、折线 lineChart、环形 donutChart。
+// 考勤柱状、横向条形、折线、环形与通用立体柱图；MetricChart供业务页共用。
 // 这里只算几何，不碰业务数据；chartNode 负责把几何节点转成 Vue 元素。
 
 import { h } from 'vue'
@@ -226,3 +226,48 @@ export const chartColors = {
 
 // 后端只给 colorKey，配色留在前端一处维护：换主题不会出现「统计页绿、助手页蓝」。
 export const chartColorOf = key => chartColors[key] ?? chartColors.ACCENT
+
+const PALETTE = ['#5d85cd','#66ab99','#dcb46b','#a58bc9','#d58f98']
+
+// Generic counts, unlike barChart's attendance-specific expected/present pair.
+// Depth is a visual projection of the same values, not an additional data axis.
+export function columnChart(items, { depth = false } = {}) {
+  const data=(items??[]).filter(item=>Number.isFinite(item.value)&&item.value>=0)
+  const width=580,height=240,base=204,top=Math.max(1,...data.map(item=>item.value)),nodes=[]
+  if(!data.length)return {width,height,empty:'没有可统计的数据',nodes}
+  for(let i=0;i<=4;i++){
+    const y=base-i*44
+    nodes.push({kind:'line',x1:40,y1:y,x2:565,y2:y,stroke:GRID})
+    nodes.push({kind:'text',x:32,y:y+4,text:String(Number((top*i/4).toFixed(2))),size:10,fill:MUTED,anchor:'end'})
+  }
+  const step=510/data.length,w=Math.min(48,step*.5),d=depth?9:0
+  data.forEach((item,index)=>{
+    const x=48+index*step+(step-w)/2,h=item.value/top*176,y=base-h,color=item.color??PALETTE[index%PALETTE.length]
+    if(depth&&h>0){
+      nodes.push({kind:'path',d:`M${x},${y} l${d},-${d} h${w} l-${d},${d} Z`,fill:color,stroke:'none'})
+      nodes.push({kind:'path',d:`M${x+w},${y} l${d},-${d} v${h} l-${d},${d} Z`,fill:'#63769b',stroke:'none'})
+    }
+    nodes.push({kind:'rect',x,y,width:w,height:h,fill:color,rx:depth?0:3,title:`${item.label}：${item.value}`})
+    nodes.push({kind:'text',x:x+w/2,y:y-d-8,text:String(item.value),size:12,fill:INK,anchor:'middle',bold:true})
+    nodes.push({kind:'text',x:x+w/2,y:228,text:String(item.label).slice(0,9),title:item.label,size:11,fill:MUTED,anchor:'middle'})
+  })
+  return {width,height,nodes}
+}
+
+export const MetricChart={
+  props:{title:String,note:String,kind:{type:String,default:'columns'},data:{type:Array,default:()=>[]}},
+  setup(props){return ()=>{
+    const data=props.data.filter(item=>Number.isFinite(item.value)&&item.value>=0).map((item,index)=>({...item,color:item.color??PALETTE[index%PALETTE.length]}))
+    const donut=props.kind==='donut'
+    const chart=donut?donutChart(data):props.kind==='line'?lineChart(data,{max:100,unit:'percent',empty:'至少需要两个有效得分点；不补造数据。'}):columnChart(data,{depth:props.kind==='depth'})
+    return h('figure',{class:'metric-chart'},[
+      h('figcaption',[h('strong',props.title),h('span',{class:'metric-chart-kind'},({donut:'环形图',line:'折线图',depth:'立体柱图',columns:'柱状图'})[props.kind])]),
+      h('p',{class:'metric-chart-note'},props.note),
+      chart.empty?h('p',{class:'chart-empty'},chart.empty):h('div',{class:donut?'metric-donut':'metric-plot'},[
+        h('svg',{viewBox:`0 0 ${donut?chart.size:chart.width} ${donut?chart.size:chart.height}`,role:'img','aria-label':props.title},chart.nodes.map(chartNode)),
+        donut&&h('ul',{class:'metric-legend'},chart.rows.map(row=>h('li',[h('i',{style:{background:row.color}}),h('span',row.label),h('b',`${row.value} · ${row.percent}%`)]))),
+      ]),
+      h('details',[h('summary','查看图表数据'),h('table',[h('thead',[h('tr',[h('th','项目'),h('th',props.kind==='line'?'得分率（%）':'数量')])]),h('tbody',data.map(item=>h('tr',[h('td',item.label),h('td',String(item.value))])))])]),
+    ])
+  }},
+}
