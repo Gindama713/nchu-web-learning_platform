@@ -74,3 +74,7 @@ python scripts/check_docs.py
 ```
 
 在 frontend 执行 `npm test`、`npm run lint`、`npm run build`。安装现有 `backend/requirements-browser.txt` 后，执行 `python scripts/verify_digital_lab.py`。脚本启动临时合成账号/数据库和真实 HTTP 服务，在已安装的 Chrome/Edge 验证全部教学步骤、自由摆放接线、键盘删除与撤销、账号保存重开、文件导入导出与 390px 窄屏；结果及截图位于忽略目录 `test-tmp/digital-lab-live/`。该检查不启动 Logisim worker，不证明在线评测或课堂验收。
+
+## 实验台界面
+
+作品名称和保存状态常驻顶部，另存、导入导出及账号作品放在“作品与文件”菜单中；所有原有功能仍保留。实验课程显示步骤进度和当前步骤，右侧仍可逐步验证。器件库保留实体器件预览和拖拽，一位输入显示拨动开关，多位数据同时显示二进制位；存储器按地址逐字节编辑，聚焦后突出当前单元格。教师投屏布局隐藏导航和步骤条，优先展示电路。

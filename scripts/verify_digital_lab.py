@@ -212,6 +212,7 @@ def check_browser(playwright, channel, base, password, output, manifest):
     positions = [(c["x"], c["y"]) for c in persisted["document"]["components"]]
     assert positions[1][0] > positions[0][0] + 200 and positions[2][0] > positions[1][0] + 200, positions
 
+    lab.get_by_text('作品与文件',exact=True).click()
     with page.expect_download() as download_info:
         lab.get_by_role("button", name="导出文件", exact=True).click()
     exported_path = output / f"{channel}-circuit.json"
@@ -222,7 +223,10 @@ def check_browser(playwright, channel, base, password, output, manifest):
     expect(lab.get_by_role("textbox", name="电路作品名称", exact=True)).to_have_value(f"自由电路验收-{channel}")
     expect(lab.locator(".dlab-node")).to_have_count(3)
     lab.get_by_role("button", name="新建空白", exact=True).click()
-    lab.locator('input[type="file"]').set_input_files(exported_path)
+    lab.get_by_text('作品与文件',exact=True).click()
+    with page.expect_file_chooser() as chooser:
+        lab.get_by_role('button',name='导入文件',exact=True).click()
+    chooser.value.set_files(exported_path)
     expect(lab.locator(".dlab-node")).to_have_count(3)
     malformed = output / "malformed-circuit.json"
     malformed.write_text('{"schema_version":1,"components":[{"type":"bad"}],"wires":[]}', encoding="utf-8")
@@ -235,6 +239,7 @@ def check_browser(playwright, channel, base, password, output, manifest):
     # Reopen from the server after deleting the local browser draft.
     page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('cpu-digital-draft:')).forEach(k=>localStorage.removeItem(k))")
     enter()
+    lab.get_by_text('作品与文件',exact=True).click()
     lab.get_by_role("combobox", name="已保存的电路作品", exact=True).select_option(str(item["id"]))
     lab.get_by_role("button", name="打开作品", exact=True).click()
     expect(lab.get_by_role("textbox", name="电路作品名称", exact=True)).to_have_value(f"自由电路验收-{channel}")
@@ -243,6 +248,14 @@ def check_browser(playwright, channel, base, password, output, manifest):
     lab.screenshot(path=str(output / f"{channel}-desktop.png"))
 
     page.set_viewport_size({"width": 390, "height": 844})
+    menu = lab.locator('.dlab-project-menu')
+    if not menu.is_visible():
+        lab.get_by_text('作品与文件', exact=True).click()
+    box = menu.bounding_box()
+    assert box and box['x'] >= 0 and box['x'] + box['width'] <= 390, box
+    expect(lab.get_by_role('button', name='导入文件', exact=True)).to_be_visible()
+    page.screenshot(path=str(output / f"{channel}-mobile-project-menu.png"))
+    lab.get_by_text('作品与文件', exact=True).click()
     lab.get_by_role("button", name="收起器件库", exact=True).click()
     overflow = page.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth})")
     assert overflow["scroll"] <= overflow["width"], overflow
