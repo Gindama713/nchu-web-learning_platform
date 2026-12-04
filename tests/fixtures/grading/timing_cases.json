@@ -1,0 +1,4817 @@
+{
+  "schema": "timing-contract-v1",
+  "source": {
+    "oracle": [
+      "tests/fixtures/logisim/reg8_seq.txt",
+      "tests/fixtures/logisim/cpu8_seq.txt"
+    ],
+    "engine": "logisim-evolution 5.0.0 (JAR sha256 6b368e89...)",
+    "rule_doc": "docs/TIMING_CONTRACT_luohaoming.md",
+    "note": "CPU8 的 INSTR 为外部参考输入；不得用教学演示 EXP-03 的 ROM 程序反推本期望值。"
+  },
+  "port_schemas": {
+    "REG8": {
+      "inputs": {
+        "RESET": 1,
+        "EN": 1,
+        "D": 8
+      },
+      "outputs": {
+        "Q": 8
+      },
+      "clock": "CLK"
+    },
+    "CPU8": {
+      "inputs": {
+        "RESET": 1,
+        "EN": 1,
+        "INSTR": 8
+      },
+      "outputs": {
+        "PC": 4,
+        "ACC": 8,
+        "IR": 8,
+        "PHASE": 2,
+        "Z": 1,
+        "C": 1,
+        "HALTED": 1,
+        "ERROR": 1
+      },
+      "clock": "CLK"
+    }
+  },
+  "clock_contract": {
+    "CLK": "引擎内部 Clock 元件，禁止进入 port_schema.inputs 与 steps.inputs",
+    "input_settle": "输入在 CLK=0 行先稳定，CLK=1 行只变时钟再采样（黄金向量头注释）",
+    "rising": "上升沿锁存：REG8 在 RESET>EN>D 优先级下更新；CPU8 推进 PHASE/PC/ACC/IR",
+    "falling": "下降沿不锁存，状态保持；仅用于打断同向边沿",
+    "case_boundary": "每个 case 一个独立 sequence（<set>），从同步复位态开始，case 间不共享状态"
+  },
+  "correct": {
+    "reg8": [
+      {
+        "label": "REG8/set1-load",
+        "visibility": "public",
+        "group_code": "load",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 17
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "REG8/set2-hold",
+        "visibility": "public",
+        "group_code": "hold",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 119
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 119
+            },
+            "expected": {
+              "Q": 119
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "REG8-组edge（复用已验证向量）",
+        "visibility": "hidden",
+        "group_code": "edge",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 17
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "REG8-组reset（复用已验证向量）",
+        "visibility": "hidden",
+        "group_code": "reset",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 90
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 90
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 165
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 165
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "D": 0
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 1,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "D": 17
+            },
+            "expected": {
+              "Q": 17
+            },
+            "clock_event": "rising"
+          }
+        ]
+      }
+    ],
+    "cpu8": [
+      {
+        "label": "CPU8/set1-jmp",
+        "visibility": "public",
+        "group_code": "jmp",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 19,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 20,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 21,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 22,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set2-hold",
+        "visibility": "hidden",
+        "group_code": "hold",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "INSTR": 255
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 0,
+              "INSTR": 255
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set3-invalid",
+        "visibility": "hidden",
+        "group_code": "invalid",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 112
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 112
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 1
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 1
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 1
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 112,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 1
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set4-ldi",
+        "visibility": "public",
+        "group_code": "ldi",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 34
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 34
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 3,
+              "IR": 34,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 3,
+              "IR": 34,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 3,
+              "IR": 34,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 3,
+              "IR": 34,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 34,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 34,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 5,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 5,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 5,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 5,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 5,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set5-nop",
+        "visibility": "hidden",
+        "group_code": "nop",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 12
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 12
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 12,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set6-subi",
+        "visibility": "public",
+        "group_code": "subi",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 25
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 25
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 25,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 25,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 25,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 25,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 9,
+              "IR": 25,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 51
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 9,
+              "IR": 25,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 51
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 9,
+              "IR": 51,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 9,
+              "IR": 51,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 9,
+              "IR": 51,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 9,
+              "IR": 51,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 6,
+              "IR": 51,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 26
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 6,
+              "IR": 51,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 26
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 6,
+              "IR": 26,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 6,
+              "IR": 26,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 6,
+              "IR": 26,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 6,
+              "IR": 26,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 10,
+              "IR": 26,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 19,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 58
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 10,
+              "IR": 26,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 20,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 58
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 10,
+              "IR": 58,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 21,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 10,
+              "IR": 58,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 22,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 10,
+              "IR": 58,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 23,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 10,
+              "IR": 58,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 24,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 0,
+              "IR": 58,
+              "PHASE": 0,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 25,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 63
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 0,
+              "IR": 58,
+              "PHASE": 0,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 26,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 63
+            },
+            "expected": {
+              "PC": 5,
+              "ACC": 0,
+              "IR": 63,
+              "PHASE": 1,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 27,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 5,
+              "ACC": 0,
+              "IR": 63,
+              "PHASE": 1,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 28,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 5,
+              "ACC": 0,
+              "IR": 63,
+              "PHASE": 2,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 29,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 5,
+              "ACC": 0,
+              "IR": 63,
+              "PHASE": 2,
+              "Z": 1,
+              "C": 1,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 30,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 5,
+              "ACC": 241,
+              "IR": 63,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set7-ori",
+        "visibility": "hidden",
+        "group_code": "ori",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 31
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 31
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 31,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 31,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 31,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 31,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 15,
+              "IR": 31,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 74
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 15,
+              "IR": 31,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 74
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 74,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 74,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 74,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 74,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 10,
+              "IR": 74,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 10,
+              "IR": 74,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 10,
+              "IR": 0,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8/set8-addi",
+        "visibility": "hidden",
+        "group_code": "addi",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 21
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 21
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 21,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 21,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 21,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 21,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 5,
+              "IR": 21,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 90
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 5,
+              "IR": 21,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 90
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 90,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 90,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 90,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 5,
+              "IR": 90,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 90,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 15,
+              "IR": 90,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 15,
+              "IR": 0,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8-组andi（复用已验证向量）",
+        "visibility": "hidden",
+        "group_code": "andi",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 19,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 20,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 21,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 22,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8-组hlt（复用已验证向量）",
+        "visibility": "hidden",
+        "group_code": "hlt",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 19,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 20,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 21,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 22,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      },
+      {
+        "label": "CPU8-组reset（复用已验证向量）",
+        "visibility": "hidden",
+        "group_code": "reset",
+        "steps": [
+          {
+            "step_no": 1,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "none"
+          },
+          {
+            "step_no": 2,
+            "inputs": {
+              "RESET": 1,
+              "EN": 0,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 3,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 0,
+              "ACC": 0,
+              "IR": 0,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 4,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 98
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 5,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 6,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 7,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 1,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 8,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 9,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 2,
+              "ACC": 0,
+              "IR": 98,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 10,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 19
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 11,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 12,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 13,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 0,
+              "IR": 19,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 14,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 15,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 3,
+              "ACC": 3,
+              "IR": 19,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 16,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 240
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 17,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 1,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 18,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 19,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 2,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 0,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 20,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 0
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          },
+          {
+            "step_no": 21,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "falling"
+          },
+          {
+            "step_no": 22,
+            "inputs": {
+              "RESET": 0,
+              "EN": 1,
+              "INSTR": 23
+            },
+            "expected": {
+              "PC": 4,
+              "ACC": 3,
+              "IR": 240,
+              "PHASE": 0,
+              "Z": 0,
+              "C": 0,
+              "HALTED": 1,
+              "ERROR": 0
+            },
+            "clock_event": "rising"
+          }
+        ]
+      }
+    ]
+  },
+  "wrong_step_expectations": {
+    "reg8": {
+      "base_case": "REG8/set1-load",
+      "steps": [
+        {
+          "step_no": 1,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 90
+          },
+          "expected": {
+            "Q": 0
+          },
+          "clock_event": "none"
+        },
+        {
+          "step_no": 2,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 90
+          },
+          "expected": {
+            "Q": 91
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 3,
+          "inputs": {
+            "RESET": 0,
+            "EN": 0,
+            "D": 165
+          },
+          "expected": {
+            "Q": 90
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 4,
+          "inputs": {
+            "RESET": 0,
+            "EN": 0,
+            "D": 165
+          },
+          "expected": {
+            "Q": 90
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 5,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 165
+          },
+          "expected": {
+            "Q": 90
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 6,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 165
+          },
+          "expected": {
+            "Q": 165
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 7,
+          "inputs": {
+            "RESET": 1,
+            "EN": 0,
+            "D": 0
+          },
+          "expected": {
+            "Q": 165
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 8,
+          "inputs": {
+            "RESET": 1,
+            "EN": 0,
+            "D": 0
+          },
+          "expected": {
+            "Q": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 9,
+          "inputs": {
+            "RESET": 1,
+            "EN": 1,
+            "D": 17
+          },
+          "expected": {
+            "Q": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 10,
+          "inputs": {
+            "RESET": 1,
+            "EN": 1,
+            "D": 17
+          },
+          "expected": {
+            "Q": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 11,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 17
+          },
+          "expected": {
+            "Q": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 12,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "D": 17
+          },
+          "expected": {
+            "Q": 17
+          },
+          "clock_event": "rising"
+        }
+      ],
+      "mutated_step_no": 2,
+      "mutated_label": "Q"
+    },
+    "cpu8": {
+      "base_case": "CPU8/set1-jmp",
+      "steps": [
+        {
+          "step_no": 1,
+          "inputs": {
+            "RESET": 1,
+            "EN": 0,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 0,
+            "ACC": 0,
+            "IR": 0,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "none"
+        },
+        {
+          "step_no": 2,
+          "inputs": {
+            "RESET": 1,
+            "EN": 0,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 0,
+            "ACC": 0,
+            "IR": 0,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 3,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 98
+          },
+          "expected": {
+            "PC": 0,
+            "ACC": 0,
+            "IR": 0,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 4,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 98
+          },
+          "expected": {
+            "PC": 1,
+            "ACC": 0,
+            "IR": 98,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 5,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 1,
+            "ACC": 0,
+            "IR": 98,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 6,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 1,
+            "ACC": 1,
+            "IR": 98,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 7,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 1,
+            "ACC": 0,
+            "IR": 98,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 8,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 2,
+            "ACC": 0,
+            "IR": 98,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 9,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 19
+          },
+          "expected": {
+            "PC": 2,
+            "ACC": 0,
+            "IR": 98,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 10,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 19
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 0,
+            "IR": 19,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 11,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 0,
+            "IR": 19,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 12,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 0,
+            "IR": 19,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 13,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 0,
+            "IR": 19,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 14,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 3,
+            "IR": 19,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 15,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 240
+          },
+          "expected": {
+            "PC": 3,
+            "ACC": 3,
+            "IR": 19,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 16,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 240
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 17,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 1,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 18,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 19,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 2,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 0,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 20,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 0
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 1,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        },
+        {
+          "step_no": 21,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 23
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 1,
+            "ERROR": 0
+          },
+          "clock_event": "falling"
+        },
+        {
+          "step_no": 22,
+          "inputs": {
+            "RESET": 0,
+            "EN": 1,
+            "INSTR": 23
+          },
+          "expected": {
+            "PC": 4,
+            "ACC": 3,
+            "IR": 240,
+            "PHASE": 0,
+            "Z": 0,
+            "C": 0,
+            "HALTED": 1,
+            "ERROR": 0
+          },
+          "clock_event": "rising"
+        }
+      ],
+      "mutated_step_no": 6,
+      "mutated_label": "ACC"
+    }
+  }
+}

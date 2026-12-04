@@ -5,11 +5,19 @@
   --accent: #E0A33C;
   --second: #0E8A8A;
   --surface: #F5F6FA;
+  --surface-1: #FFFFFF;
   --surface-2: #F7F9FC;
   --ink: #1B2338;
   --muted: #6B7488;
   --line: #DCE1EC;
   --line-strong: #B7C0D4;
+  --success: #2E7D57;
+  --success-soft: #EAF7F0;
+  --warning: #A86A12;
+  --warning-soft: #FFF4D9;
+  --danger: #B42318;
+  --danger-soft: #FDECEA;
+  --shadow-soft: 0 14px 36px -28px rgb(27 35 56 / 65%);
   font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink); background: var(--surface); line-height: 1.6;
 }
@@ -32,6 +40,23 @@ h3 { font-weight: 500; }
 .card h3 { margin: 18px 0 8px; font-size: 1rem; }
 .card p { color: var(--muted); margin: 0 0 14px; }
 .card small { color: var(--muted); }
+/* 负责模块统一的小标题强调：只给入口 h2 加一道细竖线，不改文案和 DOM。 */
+.preparation-module > .actions > h2,
+.demo-card > .actions > h2,
+.wiring-module > .actions > h2,
+.wiring-stats > .actions > h2,
+.grading-center > .actions > h2,
+.graph-card > .actions > h2 {
+  display: inline-flex; align-items: center; gap: 10px;
+}
+.preparation-module > .actions > h2::before,
+.demo-card > .actions > h2::before,
+.wiring-module > .actions > h2::before,
+.wiring-stats > .actions > h2::before,
+.grading-center > .actions > h2::before,
+.graph-card > .actions > h2::before {
+  content: ''; width: 4px; height: 18px; border-radius: 999px; background: var(--primary);
+}
 .tag { color: var(--primary); background: #EEF1FF; border-radius: 999px; padding: 4px 10px; font-size: .8rem; }
 label { display: grid; gap: 6px; min-width: 0; font-weight: 400; font-size: .84rem; color: var(--muted); }
 input, select, textarea {

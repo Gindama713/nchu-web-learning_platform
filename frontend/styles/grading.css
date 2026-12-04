@@ -47,3 +47,100 @@
 .grading-basic-editor input, .grading-basic-editor select { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .grading-config details { width: 100%; min-width: 0; }
 .grading-config textarea { max-width: 100%; box-sizing: border-box; }
+
+/* 视觉优化：把教师配置区做成清晰的分段工作台，步骤表不再挤成一片。 */
+.grading-center.card {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+.grading-center .actions,
+.grading-center .inline-form,
+.grading-center label,
+.grading-center .rows > li {
+  min-width: 0;
+  max-width: 100%;
+}
+.grading-center input,
+.grading-center select,
+.grading-center textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.grading-center h3,
+.grading-center h4 {
+  overflow-wrap: anywhere;
+}
+.grading-center .grading-config,
+.grading-center .grading-entry,
+.grading-center .grading-list {
+  border-top: 0;
+  margin-top: 0.9rem;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-1, #fff) 0%, var(--surface-2) 100%);
+}
+.grading-center .grading-config h4,
+.grading-center .grading-entry h4,
+.grading-center .grading-list h4 {
+  color: var(--primary);
+  margin-top: 0.2rem;
+}
+.grading-center .grading-fieldset {
+  border-radius: 10px;
+  background: var(--surface-1, #fff);
+  padding: 0.75rem 0.9rem;
+}
+.grading-center .grading-fieldset legend { color: var(--primary); }
+.grading-center .grading-port-row {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.grading-center .grading-case-list { gap: 0.8rem; }
+.grading-center .grading-case-edit {
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-1, #fff);
+  box-shadow: var(--shadow-soft);
+}
+.grading-center .grading-case-edit.has-issue {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px rgb(180 35 24 / 12%);
+}
+.grading-center .grading-step {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.grading-center .grading-cases {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-1, #fff);
+}
+.grading-center .grading-cases thead th {
+  color: var(--primary);
+  font-weight: 600;
+}
+.grading-center .rows > li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-1, #fff);
+  margin-bottom: 8px;
+}
+.grading-center button.secondary {
+  border-color: var(--line-strong);
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  .grading-center .grading-config,
+  .grading-center .grading-entry,
+  .grading-center .grading-list { padding: 12px; }
+  .grading-center .grading-port-row { align-items: stretch; }
+}

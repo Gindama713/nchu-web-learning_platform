@@ -7,7 +7,7 @@
 | CP-1 需求设计 | 实名分工与 SPEC-004/007/010C/015/017 的范围、接口、数据与 AC | [PRD 第 10.1 节](../PRD.md#team-plan)、[交付索引](../LUO_HAOMING_DELIVERY.md)、[设计报告](../reports/24201723_罗浩铭_设计报告.md) | 教师实际检查与 Gitea 归档，不由文件存在推定 |
 | CP-2 基础模块 | 004 备课草稿编辑、模板复制、固定版本关联与发布通知；017 实验箱端子模型、连接拆线与动作持久化 | [使用说明](../USER_GUIDE_LUO_HAOMING.md)、[测试报告](../TEST_REPORT_LUO_HAOMING.md)、[PR #49](https://github.com/Gindama713/nchu-web-learning_platform/pull/49) | 真实课堂排期语义、多人并发操作 |
 | CP-3 本人统计 | 010C 实验人数去重、完成率、错误分布、快照复现与 CSV 导出 | [PRD 010C 验收](../PRD.md#accept-spec-010c)、[测试报告](../TEST_REPORT_LUO_HAOMING.md) | 非空真实班级、教师手工复算、跨周趋势解释 |
-| CP-4 难点候选 | 017 交互网表：端子方向/位宽校验、动作序列重放、revision 冲突；007 CPU 单步仿真：取指—译码—执行状态机与拍数推进 | [测试报告](../TEST_REPORT_LUO_HAOMING.md)、[设计报告第 4—5 节](../reports/24201723_罗浩铭_设计报告.md) | 教师决定是否认定为重点难点；真实投屏与双端跟随另测 |
+| CP-4 难点候选 | 017 交互网表：端子方向/位宽校验、动作序列重放、revision 冲突；007 CPU 单步仿真：取指—译码—执行状态机与拍数推进 | [测试报告](../TEST_REPORT_LUO_HAOMING.md)、[设计报告第 4—5 节](../reports/24201723_罗浩铭_设计报告.md)、[2026-12-01 CP-4 双实例实测](../evidence/spec-007/cp4-browsers/REPORT.md) | 2026-12-01 已补双实例实测记录（教师单步/学生跟随/刷新恢复/409 冲突）；是否认定为重点难点仍由教师检查决定 |
 | CP-5 系统检查 | feature 经 PR #49 合入 develop；个人交付材料经 PR #59（`4feb30e`）合入 develop；对应 CI 五个 job success、`ci-grader` skipped；启动与测试入口；11-09 本地复测后端 72 项、前端 51 项通过 | [PR #49](https://github.com/Gindama713/nchu-web-learning_platform/pull/49)、[Actions run 40862510430](https://github.com/Gindama713/nchu-web-learning_platform/actions/runs/40862510430)、[测试报告](../TEST_REPORT_LUO_HAOMING.md)、[交付索引](../LUO_HAOMING_DELIVERY.md) | 真实电路评测、`main`/release 门禁、目标部署、Gitea 与超星；11-08 修复分支与 9 个未提交文件尚未合入 develop |
 
 ## 建议课堂演示顺序
@@ -28,3 +28,16 @@
 - 第 9 周 M9 的 EXP-01/02/03 三项连线整包无完整验收记录；11-05 本机端到端演示只覆盖 EXP-01 v2 一条链路，不能代替 M9。
 - CP-4 的「真实交互演示」、双浏览器跟随与投屏环境仍待课堂执行；上表 CP-4 行只列可展示的代码与测试，不构成「重点难点」认定。PRD §10.2 规定 CP-4 未完成个人成绩不高于 80 分。
 - 队友 2026-10-28 审计矩阵仍把 004/007 记为阻断，代码虽已修但未重跑关闭，请求清单见[集成待办](../LUO_HAOMING_INTEGRATION_TODO_2026-11-09.md)。
+
+## 2026-12-01 CP-4 实测补录
+
+在 Windows 本机用两个独立 Edge profile 实例（教师 `Edg/158.0.4370.45` CDP 9333、学生同版本 CDP 9334）完成一次真实 HTTP/UI 演示，补齐原先「待执行脚本」的实测记录：教师单步 `revision 0→1`、学生页跟随同一 revision、学生刷新恢复同一 revision、教师旧 revision 提交返回 `409 REVISION_CONFLICT`（UI 提示同步）。本机未安装 Chrome/Chromium，故不是 Chrome×Edge 双引擎验收；是否认定为重点难点仍由教师检查决定。
+
+| 模块 | 记录与截图 |
+|---|---|
+| [SPEC-004](../evidence/spec-004/cp4-browsers/REPORT.md) | 备课单元可见、已发布/已撤回状态与复制入口；同课程进入演示联动 |
+| [SPEC-007](../evidence/spec-007/cp4-browsers/REPORT.md) | 教师单步与学生跟随两场景、逐步状态 |
+| [SPEC-017](../evidence/spec-017/cp4-browsers/REPORT.md) | 刷新恢复、旧 revision 409 冲突 |
+| [SPEC-010C](../evidence/spec-010c/cp4-browsers/REPORT.md) | 统计快照查询，应做人数 964 / 完成率 0.41% / 提交次数 10 |
+
+汇报口径：先修图谱入口是 `knowledge-graph-view.js`；`graph-view.js` 不在主干也未挂载，不要写反。
