@@ -39,6 +39,10 @@ export function answerPayload(items, values) {
   }) }
 }
 
+// Presence for the answer card, independent of whether the answer is correct.
+export const isAnswered = value => Array.isArray(value) ? value.length > 0
+  : value !== null && value !== undefined && String(value).trim() !== ''
+
 export function scorePayload(revision, drafts) {
   const items = drafts.filter(item => item.include).map(item => {
     const text = String(item.score).trim()

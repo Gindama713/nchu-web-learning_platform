@@ -64,8 +64,11 @@ createApp({
       { id: 'stats', label: '考勤与学情' },
       { id: 'assistant', label: '教学助手' },
     ]
-    const tab = ref(new globalThis.URLSearchParams(window.location.hash.slice(1)).has('lab') ? 'lab' : 'course')
+    const initialLocation=new globalThis.URLSearchParams(window.location.hash.slice(1))
+    const tab = ref(initialLocation.has('lab') ? 'lab' : initialLocation.get('tab')==='exam' ? 'exam' : 'course')
     const legacyOpen = ref(false)
+    const assessmentTab=ref('papers'), assessmentVisited=ref(['papers'])
+    function chooseAssessment(id){assessmentTab.value=id;if(!assessmentVisited.value.includes(id))assessmentVisited.value=[...assessmentVisited.value,id]}
     const assistantEntry=ref(null)
     // 按任务聚合考勤记录，用于任务卡片的到勤进度条
     // 课程封面：按 id 取 B 色板里的纯色，同一门课颜色固定，避免刷新变来变去。
@@ -140,6 +143,7 @@ createApp({
     }
     function openRecommendedPractice(entry) {
       practiceEntry.value = entry
+      chooseAssessment('practice')
       document.querySelector('.practice-bank')?.scrollIntoView({ behavior: 'smooth' })
     }
     const csrf = ref('')
@@ -1157,7 +1161,7 @@ createApp({
       const payload = action?.payload ?? {}
       if(action?.kind==='open_lab') { window.location.hash=new globalThis.URLSearchParams({lab:payload.lesson_id}).toString(); return jump('lab') }
       if (action?.kind === 'warning_run') return warn()
-      if (action?.kind === 'practice') return jump('exam')
+      if (action?.kind === 'practice') { chooseAssessment('practice');return jump('exam') }
       if (action?.kind === 'navigate') return jump(payload.tab || 'stats')
     }
     function askFromLab(entry){assistantEntry.value={...entry,id:Date.now()};jump('assistant')}
@@ -1211,7 +1215,7 @@ createApp({
     })
     onUnmounted(()=>{livePoller.stop();overviewController?.abort();window.clearTimeout(messageTimer);window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
     return { user, practiceEntry, openRecommendedPractice, message, messageTone, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
-      legacyOpen,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
+      legacyOpen,assessmentTab,assessmentVisited,chooseAssessment,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
       demoStudentNo, fillTeacher, fillStudent, authBusy, analyticsOpen,
       seatData, seatDetail, loadSeats, seatList, seatStats, seatColumns, seatText, seatRows, seatClasses, mySeat,
       seatOpen, seatDrop, toggleSeats,
@@ -1385,12 +1389,21 @@ createApp({
         </template>
 
         <template v-if="tab === 'exam' && user.role !== 'admin'">
+        <div class="assessment-hub"><header class="assessment-banner"><div><p>ASSESSMENT CENTER</p><h2>学习测评</h2><span>从知识练习到整卷作答，让每一次复盘都有依据。</span></div><ol><li><b>01</b>备考练习</li><li><b>02</b>完成测评</li><li><b>03</b>错题巩固</li></ol></header>
+        <nav class="assessment-tabs" aria-label="测评功能"><button v-for="item in [{id:'papers',title:'试卷与考试'},{id:'practice',title:'练习与错题'},{id:'questions',title:'课程题库'},{id:'history',title:'答卷记录'},{id:'recommendation',title:'学习推荐'}].filter(item=>user.role==='student'||!['practice','recommendation'].includes(item.id))" :key="item.id" type="button" :aria-pressed="assessmentTab===item.id" @click="chooseAssessment(item.id)">{{item.title}}</button></nav>
+        <div v-if="assessmentVisited.includes('questions')" v-show="assessmentTab==='questions'" class="assessment-panel">
         <QuestionBankView v-if="user.role !== 'admin'" :key="user.id + ':' + user.role" :user="user" />
+        </div><div v-if="assessmentVisited.includes('papers')" v-show="assessmentTab==='papers'" class="assessment-panel">
         <PaperView v-if="user.role !== 'admin'" :key="'papers:' + user.id + ':' + user.role" :user="user" />
         <PaperView v-if="user.role !== 'admin'" :key="'quizzes:' + user.id + ':' + user.role" :user="user" quiz-only />
+        </div><div v-if="assessmentVisited.includes('history')" v-show="assessmentTab==='history'" class="assessment-panel">
         <AttemptView v-if="user.role !== 'admin'" :key="'attempts:' + user.id + ':' + user.role" :user="user" />
+        </div><div v-if="assessmentVisited.includes('recommendation')" v-show="assessmentTab==='recommendation'" class="assessment-panel">
         <RecommendationView v-if="user.role === 'student'" :key="'recommendation:' + user.id + ':' + user.role" :user="user" @practice="openRecommendedPractice" />
+        </div><div v-if="assessmentVisited.includes('practice')" v-show="assessmentTab==='practice'" class="assessment-panel">
         <PracticeView v-if="user.role === 'student'" :key="'practice:' + user.id + ':' + user.role" :user="user" :entry="practiceEntry" />
+        </div>
+        </div>
         </template>
 
         <template v-if="tab === 'lab' && user.role !== 'admin'">

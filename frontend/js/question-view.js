@@ -1,4 +1,4 @@
-import { h, onMounted, reactive, ref } from 'vue'
+import { cloneVNode, h, onMounted, reactive, ref } from 'vue'
 import { difficulties, emptyQuestion, QuestionClient, questionPayload, questionTypes } from './question-client.js'
 
 // Keep the selected answer key aligned with option edits so the editor cannot
@@ -85,7 +85,7 @@ export const QuestionBankView = {
     const button = (label, action, options = {}) => h('button', {
       type: 'button', disabled: busy.value, onClick: action, ...options,
     }, label)
-    const field = (label, input) => h('label', [h('span', label), input])
+    const field = (label, input) => h('label', [h('span', label), cloneVNode(input, {'aria-label':label})])
     const text = (value, update, options = {}) => h('input', {
       value, disabled: busy.value, onInput: event => update(event.target.value), ...options,
     })
