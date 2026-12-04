@@ -62,27 +62,27 @@
 .dlab-node .dlab-node-name { fill:#344456;font-size:14px;font-weight:500; }
 .dlab-symbol { pointer-events:none; }
 .dlab-lead { fill:none;stroke:#798d9b;stroke-width:2.4;stroke-linejoin:round; }
-.dlab-metal { fill:url(#dlab-metal);stroke:#8b9ca7;stroke-width:1; }
-.dlab-ic-case { fill:url(#dlab-case);stroke:#111d27;stroke-width:1.5;filter:drop-shadow(2px 3px 2px #26344330); }
+.dlab-metal { fill:var(--dlab-metal,url(#dlab-metal));stroke:#8b9ca7;stroke-width:1; }
+.dlab-ic-case { fill:var(--dlab-case,url(#dlab-case));stroke:#111d27;stroke-width:1.5;filter:drop-shadow(2px 3px 2px #26344330); }
 .dlab-ic-bevel { fill:none;stroke:#69747d;stroke-width:2; }
 .dlab-ic-mark { fill:#e1e6eb;font:13px ui-monospace,monospace;letter-spacing:.06em; }
 .dlab-package-note { fill:#9ca9b4;font:7px ui-monospace,monospace;letter-spacing:.04em; }
-.dlab-instrument-case { fill:url(#dlab-metal);stroke:#758894;stroke-width:1.4;filter:drop-shadow(1px 3px 2px #26344320); }
+.dlab-instrument-case { fill:var(--dlab-metal,url(#dlab-metal));stroke:#758894;stroke-width:1.4;filter:drop-shadow(1px 3px 2px #26344320); }
 .dlab-display { fill:#b5e6d5;font:18px ui-monospace,monospace;letter-spacing:.04em; }
 .dlab-instrument-label { fill:#405663;font:7px ui-monospace,monospace;letter-spacing:.04em; }
 .dlab-toggle-lever { fill:none;stroke:#ced9e0;stroke-width:9;stroke-linecap:round;filter:drop-shadow(1px 1px 1px #17273580); }
 .dlab-source-value,.dlab-readout { fill:#425a67;font:12px ui-monospace,monospace; }
 .dlab-source>rect { fill:transparent;stroke:none; }
-.dlab-lamp .dlab-led-rim { fill:url(#dlab-metal);stroke:#7e8e98;stroke-width:1.4;filter:none; }
+.dlab-lamp .dlab-led-rim { fill:var(--dlab-metal,url(#dlab-metal));stroke:#7e8e98;stroke-width:1.4;filter:none; }
 .dlab-led-legs { fill:none;stroke:#8d9ca6;stroke-width:4; }
-.dlab-led-lens { fill:url(#dlab-led-off);stroke:#48613e;stroke-width:1.2; }
-.dlab-lamp.high .dlab-led-lens { fill:url(#dlab-led-on);stroke:#74a83f;filter:drop-shadow(0 0 5px #a4e66b90); }
+.dlab-led-lens { fill:var(--dlab-led-off,url(#dlab-led-off));stroke:#48613e;stroke-width:1.2; }
+.dlab-lamp.high .dlab-led-lens { fill:var(--dlab-led-on,url(#dlab-led-on));stroke:#74a83f;filter:drop-shadow(0 0 5px #a4e66b90); }
 .dlab-lamp.unknown .dlab-led-lens { fill:#d3a45a;stroke:#997640; }
 .dlab-lamp.floating .dlab-led-lens { fill:#a7b1b9;stroke:#768591; }
 .dlab-lamp .dlab-display { fill:#b5e6d5;font-size:18px; }
 .dlab-gate-shape { fill:#fff;stroke:#344f60;stroke-width:2.6;stroke-linejoin:round; }
 .dlab-gate-outline { fill:none;stroke:#344f60;stroke-width:2.6; }
-.dlab-pin .dlab-pin-dot { fill:url(#dlab-metal);stroke:#93a6b3;stroke-width:1.3; }
+.dlab-pin .dlab-pin-dot { fill:var(--dlab-metal,url(#dlab-metal));stroke:#93a6b3;stroke-width:1.3; }
 .dlab-pin.high .dlab-pin-dot { fill:#c0e8d5;stroke:#4a9d7b; }
 .dlab-pin.bus .dlab-pin-dot { fill:#c5dff4;stroke:#638daf; }
 .dlab-pin .dlab-pin-value { fill:#526e80;font:10px ui-monospace,monospace;paint-order:stroke;stroke:#fafcff;stroke-width:3px; }

@@ -358,3 +358,17 @@ test('F16 后端不可达：不白屏，给出明确错误与重试入口', asyn
     return '错误引导可见，无渲染异常'
   })
 })
+
+test('实验箱包含14项，跨实验的同名用例不能共享通过状态', async () => {
+  const { root } = await mount(readySpec())
+  const entries = findAll(root, item => item.type === 'button' && cls(item).includes('clab-side-item'))
+  assert.equal(entries.length, 14)
+  for (const name of ['RAM 读写与保持', 'RAM / ROM 与地址译码', 'CPU-EDU-8 完整数据通路']) {
+    assert.ok(entries.some(item => content(item).includes(name)))
+  }
+  await clickButton(root, '提交')
+  fire(entries.find(item => content(item).includes('74181 + 7400')))
+  await flush()
+  const cases = find(root, item => cls(item).includes('clab-cases'))
+  assert.ok(!content(cases).includes('已通过'))
+})

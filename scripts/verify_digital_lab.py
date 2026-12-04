@@ -270,6 +270,85 @@ def check_browser(playwright, channel, base, password, output, manifest):
             "document_overflow": overflow, "page_errors": errors, "vue_warnings": warnings}
 
 
+def check_trainer_browser(playwright, channel, base, password, output, manifest):
+    """Exercise the expanded legacy trainer through its actual directory and controls."""
+    from playwright.sync_api import expect
+
+    browser = playwright.chromium.launch(channel=channel, headless=True)
+    context = browser.new_context(viewport={"width": 1600, "height": 1100})
+    response = context.request.post(base + '/api/v1/auth/login', data={'student_no': 'STUDIO001', 'password': password},
+                                    headers={'Origin': base})
+    assert response.status == 200, response.text()
+    page = context.new_page()
+    page.set_default_timeout(10000)
+    errors, warnings, requests = [], [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('console', lambda message: warnings.append(message.text) if '[Vue warn]' in message.text else None)
+    page.on('request', lambda request: requests.append(request.url))
+    page.on('dialog', lambda dialog: dialog.accept())
+    page.goto(base + '/#lab=ram', wait_until='networkidle')
+    page.locator('.lab-legacy > summary').click()
+    trainer = page.get_by_role('region', name='电路实验台', exact=True)
+    expect(trainer.locator('.clab-side-item')).to_have_count(14)
+    expect(trainer.locator('.clab-switch')).not_to_have_count(0)
+    for label in ['7485 · 4 位数值比较器', '74181 + 7400 · 4 位加减运算']:
+        trainer.locator('.clab-side-item').filter(has_text=label).click()
+        trainer.get_by_role('button', name='提交', exact=True).click()
+        expect(trainer.locator('.clab-feedback')).to_contain_text('提交通过')
+    saved_draft = page.evaluate("localStorage.getItem('cpu-digital-draft:v1:1')")
+    original_hash = page.evaluate('location.hash')
+    before = len(requests)
+    checked = 0
+    for lesson in manifest:
+        trainer.locator('.clab-side-item').filter(has_text=lesson['title']).click()
+        lab = trainer.locator('.dlab.trainer')
+        expect(lab.locator('.clab-trainer-head h2')).to_have_text(lesson['title'])
+        for index, step in enumerate(lesson['steps']):
+            lab.get_by_role('button', name='载入本步条件', exact=True).click()
+            for _ in range(step['pulses']):
+                lab.get_by_role('button', name='单拍', exact=True).click()
+            lab.get_by_role('button', name='验证本步', exact=True).click()
+            expect(lab.locator('.dlab-message[role=status]')).to_contain_text('验证通过')
+            expect(lab.locator('[role=alert]')).to_have_count(0)
+            checked += 1
+            if index < len(lesson['steps']) - 1:
+                lab.get_by_role('button', name='下一步', exact=True).click()
+        if lesson['id'] == 'ram':
+            lab.get_by_role('group', name='RAM RAM16X8', exact=True).focus()
+            cell = lab.get_by_role('textbox', name='初始字节 0x03', exact=True)
+            cell.fill('7B')
+            cell.press('Tab')
+            expect(lab.locator('.dlab-memory-grid tbody tr').nth(3).locator('output')).to_have_text('7B')
+            trainer.screenshot(path=str(output / f'{channel}-trainer-ram.png'))
+        print(f'{channel} trainer: {lesson["id"]} passed', flush=True)
+    expect(trainer.locator('.clab-records tbody tr')).to_have_count(checked + 2)
+    assert page.evaluate("localStorage.getItem('cpu-digital-draft:v1:1')") == saved_draft
+    assert page.evaluate('location.hash') == original_hash
+    ids = page.locator('[id]').evaluate_all('nodes=>nodes.map(n=>n.id)')
+    assert len(ids) == len(set(ids)), 'Two experiment canvases generated duplicate IDs'
+    extra = [url for url in requests[before:] if any(path in url for path in
+             ['/circuit-projects', '/circuit-lab/', '/digital-presentation'])]
+    assert not extra, extra
+    trainer.locator('.clab-side-item').filter(has_text='RAM 读写与保持').click()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    lab = trainer.locator('.dlab.trainer')
+    lab.get_by_role('group', name='RAM RAM16X8', exact=True).focus()
+    expect(lab.locator('.dlab-memory-grid tbody tr')).to_have_count(16)
+    expect(trainer.get_by_role('combobox', name='实验箱实验目录', exact=True).locator('option')).to_have_count(14)
+    overflow = page.evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth})')
+    assert overflow['scroll'] <= overflow['width'], overflow
+    trainer.screenshot(path=str(output / f'{channel}-trainer-mobile.png'))
+    trainer.get_by_role('combobox', name='实验箱实验目录', exact=True).select_option('7485')
+    expect(trainer.locator('.clab-switch')).not_to_have_count(0)
+    assert not errors, errors
+    assert not warnings, warnings
+    context.close()
+    browser.close()
+    return {'channel': channel, 'experiments': 14, 'trainer_steps': checked, 'classic_submissions': 2,
+            'ram_edit': True, 'draft_and_hash_isolated': True, 'extra_trainer_requests': extra,
+            'document_overflow': overflow, 'page_errors': errors, 'vue_warnings': warnings}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=ROOT / "test-tmp/digital-lab-live")
@@ -296,7 +375,8 @@ def main():
                 from playwright.sync_api import sync_playwright
                 with sync_playwright() as playwright:
                     results = [check_browser(playwright, channel, base, password, output, manifest) for channel in args.channels]
-                report = {"results": results, "fixtures": "temporary synthetic student and isolated database; real HTTP and installed browsers"}
+                    trainers = [check_trainer_browser(playwright, channel, base, password, output, manifest) for channel in args.channels]
+                report = {"results": results, "trainers": trainers, "fixtures": "temporary synthetic student and isolated database; real HTTP and installed browsers"}
                 (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
                 print(json.dumps(report, ensure_ascii=False), flush=True)
             finally:

@@ -13,6 +13,8 @@
 // 后台业务数据缺失时页面给出明确引导而不是空白，且电路模拟仍可离线使用。
 import { computed, onMounted, ref } from 'vue'
 import { readApi } from './api.js'
+import { DigitalLabView } from './digital-lab-view.js'
+import { lessons } from './digital-lessons.js'
 import {
   checkCase, defaultInputs, inputSummary, pinState, setNumeric, simulate, togglePin,
 } from './circuit-sim.js'
@@ -23,6 +25,7 @@ const SCREWS = [{ x: 22, y: 24 }, { x: 738, y: 24 }, { x: 22, y: 576 }, { x: 738
 const TICKS = Array.from({ length: 12 }, (_, index) => 66 + index * 40)
 
 export const CircuitLabView = {
+  components: { DigitalLabView },
   props: {
     user: { type: Object, required: true },
     // 测试注入点：不传时使用浏览器 fetch。
@@ -47,8 +50,12 @@ export const CircuitLabView = {
 
     const get = path => props.fetcher ? readApi(path, props.fetcher) : readApi(path)
 
-    const experiments = computed(() => spec.value?.experiments ?? [])
+    const experiments = computed(() => [...(spec.value?.experiments ?? []), ...lessons.map(item=>({
+      id:`trainer:${item.id}`,title:item.title,category:item.category,trainerLesson:item.id,
+      cases:item.steps.map((step,index)=>({id:String(index),name:step.title})),
+    }))])
     const experiment = computed(() => experiments.value.find(item => item.id === activeId.value) ?? null)
+    const training = computed(() => !!experiment.value?.trainerLesson)
     const dataReady = computed(() => spec.value?.data_ready === true)
     const missing = computed(() => spec.value?.missing ?? [])
     const cases = computed(() => experiment.value?.cases ?? [])
@@ -105,6 +112,15 @@ export const CircuitLabView = {
       inputs.value = defaultInputs(exp)
       activeCase.value = exp.cases[0]?.id ?? ''
       docPage.value = 0
+    }
+
+    function recordTraining(result) {
+      const item=cases.value[result.stepIndex]
+      if(!item)return
+      attempts.value=[{no:attempts.value.length+1,at:new Date().toLocaleTimeString(),
+        experimentId:activeId.value,experiment:experiment.value.title,caseId:item.id,caseName:item.name,
+        inputs:`${result.tick} 拍`,actual:result.details.map(item=>`${item.id}=${item.actual}`).join(' '),
+        passed:result.passed,score:result.passed?100:0},...attempts.value]
     }
 
     async function load() {
@@ -242,38 +258,40 @@ export const CircuitLabView = {
     return {
       spec, loaded, busy, error, activeId, activeCase, inputs, docPage, attempts,
       feedback, feedbackTone, scale, showHelp, simulateOnly, wide, screws: SCREWS, ticks: TICKS,
-      experiments, experiment, dataReady, missing, cases, output, doc, currentDoc,
-      progress, ring, allPassed, wires, points, joints,
+      experiments, experiment, training, recordTraining, dataReady, missing, cases, output, doc, currentDoc,
+      progress, ring, allPassed, passedIds, wires, points, joints,
       load, selectExperiment, useCase, onPin, onControl, reset, verify, submit, page, zoom,
       toggleWide, pinValue, chipLeads, leverY, knobY,
     }
   },
   template: `
   <section class="clab" aria-label="电路实验台">
+    <label class="clab-mobile-catalog">实验目录 · {{experiments.length}} 项<select aria-label="实验箱实验目录" :value="activeId" @change="selectExperiment($event.target.value)"><option v-for="item in experiments" :key="item.id" :value="item.id">{{item.title}}</option></select></label>
     <aside class="clab-side">
       <div class="clab-side-title">实验目录</div>
+      <p class="clab-catalog-count">{{experiments.length}} 项 · 含存储器与 CPU</p>
       <button v-for="item in experiments" :key="item.id" type="button"
         :class="['clab-side-item', { active: item.id === activeId }]"
         :aria-pressed="item.id === activeId ? 'true' : 'false'"
         @click="selectExperiment(item.id)">
-        <span class="clab-side-dot"></span>{{ item.title }}
+        <span class="clab-side-dot"></span><span>{{ item.title }}<small>{{item.category||'经典芯片实验'}}</small></span>
       </button>
       <div class="clab-side-title">图例</div>
       <ul class="clab-legend">
         <li><i class="lg-sw"></i>拨动开关（上=1 / 下=0）</li>
-        <li><i class="lg-lamp"></i>LED 指示灯（红色为 1）</li>
+        <li><i :class="training?'lg-digital-lamp':'lg-lamp'"></i>{{training?'LED / 总线探针（亮起表示有效值）':'LED 指示灯（红色为 1）'}}</li>
         <li><i class="lg-wire"></i>绿色信号导线与焊点</li>
-        <li><i class="lg-gnd"></i>接地 / VCC +5V</li>
+        <li><i class="lg-gnd"></i>{{training?'电源隐含 · / 表示低有效':'接地 / VCC +5V'}}</li>
       </ul>
       <div class="clab-side-status" :class="dataReady ? 'ok' : 'warn'">
-        <strong>{{ dataReady ? '后台数据正常' : '后台数据缺失' }}</strong>
+        <strong>{{ training ? '本地数字仿真' : dataReady ? '后台数据正常' : '后台数据缺失' }}</strong>
         <span>{{ user.name }} · {{ user.role }}</span>
         <span>{{ progress.passed }}/{{ progress.total }} 用例通过</span>
       </div>
     </aside>
 
     <div class="clab-main">
-      <header class="clab-head">
+      <header v-if="!training" class="clab-head">
         <div>
           <p class="clab-eyebrow">计算机组成原理 · 数字逻辑实验箱</p>
           <h2>{{ experiment ? experiment.title : '电路实验台' }}</h2>
@@ -297,7 +315,7 @@ export const CircuitLabView = {
       <div v-if="error" class="clab-alert error" role="alert">
         读取电路定义失败：{{ error }}。后端未就绪时不会白屏，点击「重新加载」可恢复。
       </div>
-      <details v-else-if="!dataReady" class="clab-alert warn" role="status">
+      <details v-else-if="!dataReady&&!training" class="clab-alert warn" role="status">
         <summary>后台数据未初始化：部分实验数据缺失（电路模拟与验算不受影响）</summary>
         <p>当前缺少：{{ missing.length ? missing.join(' / ') : '课程与实验业务数据' }}。
           电路模拟、开关控制与验算不依赖后台数据，仍可正常使用；提交记录仅保存在本次会话。
@@ -305,7 +323,8 @@ export const CircuitLabView = {
           <code>python scripts/seed_teacher_course.py</code> 初始化课程。</p>
       </details>
 
-      <div class="clab-grid" :class="{ wide }" v-if="experiment">
+      <DigitalLabView v-if="training" :key="activeId" :user="user" :trainer-lesson="experiment.trainerLesson" @verified="recordTraining" />
+      <div class="clab-grid" :class="{ wide }" v-else-if="experiment">
         <section class="clab-doc">
           <div class="clab-progress">
             <svg class="clab-ring" viewBox="0 0 64 64" aria-hidden="true">
@@ -529,8 +548,8 @@ export const CircuitLabView = {
               <td><button type="button" class="clab-link" @click.stop="useCase(item)">{{ item.name }}</button></td>
               <td class="clab-mono">{{ JSON.stringify(item.expected) }}</td>
               <td><span :class="['clab-badge',
-                attempts.some(a => a.caseId === item.id && a.passed) ? 'pass' : 'idle']">
-                {{ attempts.some(a => a.caseId === item.id && a.passed) ? '已通过' : '未提交' }}</span></td>
+                passedIds.has(item.id) ? 'pass' : 'idle']">
+                {{ passedIds.has(item.id) ? '已通过' : '未提交' }}</span></td>
             </tr></tbody></table>
 
           <h3>输出读数</h3>
@@ -545,11 +564,12 @@ export const CircuitLabView = {
         </section>
       </div>
 
-      <p :class="['clab-feedback', 'tone-' + feedbackTone]" role="status" aria-live="polite">
+      <p v-if="!training" :class="['clab-feedback', 'tone-' + feedbackTone]" role="status" aria-live="polite">
         {{ feedback }}</p>
 
-      <section class="clab-records">
-        <h3>提交记录</h3>
+      <details class="clab-records">
+        <summary>验算与提交记录 · {{attempts.length}} 次 <small>本次页面会话 · 不计入课程成绩</small></summary>
+        <div class="clab-record-scroll">
         <table class="clab-table"><thead><tr>
           <th>时间</th><th>实验</th><th>用例</th><th>输入</th><th>结果</th><th>得分</th><th>状态</th>
         </tr></thead><tbody>
@@ -562,7 +582,8 @@ export const CircuitLabView = {
           </tr>
           <tr v-if="!attempts.length"><td colspan="7" class="clab-empty">暂无提交记录，点击「提交」验证当前用例。</td></tr>
         </tbody></table>
-      </section>
+        </div>
+      </details>
       <p v-if="allPassed" class="clab-passed" role="status">
         本实验已通过，可前往目录或自行做下一实验。</p>
     </div>

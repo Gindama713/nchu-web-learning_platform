@@ -279,3 +279,25 @@
 /* 未初始化提示折叠成一行，展开才显示完整说明 */
 .clab-alert summary { cursor: pointer; font-weight: 600; }
 .clab-alert[open] summary { margin-bottom: 6px; }
+
+/* 扩展实验复用同一数字内核，以实验箱台面承载。 */
+.clab-catalog-count { margin:0 8px 8px;color:#bcb6d1;font-size:11px; }
+.clab-legend .lg-digital-lamp { background:#95ce60; }
+.clab-side-item small { display:block;margin-top:4px;font-size:10px;color:#bfb9cf;font-weight:400; }
+.clab-mobile-catalog { display:none; }
+.clab-records summary { cursor:pointer;font-size:13px;color:#435574;padding:3px 0; }.clab-records summary small { font-size:11px;color:#8793a6;font-weight:400; }
+.clab-record-scroll { max-height:360px;overflow:auto;margin-top:12px; }.clab-record-scroll table { min-width:640px; }.clab-record-scroll thead { position:sticky;top:0;background:#f6f8fc; }
+.clab .dlab.trainer { --lab-teal:#6558d6;--lab-line:#d9d8ca;border-radius:12px;box-shadow:none;background:#f5f4eb; }
+.clab-trainer-head { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px 22px;background:linear-gradient(#41453a,#2c3029);color:#f4f2df; }
+.clab-trainer-head h2 { margin:4px 0 8px;font-size:21px; }.clab-trainer-head p { margin:0;font-size:11px;color:#c2c5ad; }.clab-trainer-head button { flex-shrink:0; }
+.trainer .dlab-journey { background:#f6f5ed; }.trainer .dlab-kicker { color:#777d5a; }
+.trainer .dlab-workspace { grid-template-columns:minmax(0,1fr) 250px; }
+.trainer .dlab-library { grid-column:1/-1;max-height:240px;border:0;border-bottom:1px solid var(--lab-line);background:#f0efe6; }
+.trainer .dlab-library.collapsed { padding:7px 12px; }.trainer .dlab-library-toggle { width:auto;margin:0; }
+.trainer .dlab-parts { grid-template-columns:repeat(auto-fill,minmax(90px,1fr)); }
+.trainer .dlab-center { grid-column:1; }.trainer .dlab-inspector { grid-column:2;max-height:720px;background:#faf9f3; }
+.trainer .dlab-canvas { height:580px;background:linear-gradient(130deg,#f5f3e9,#e9e7d9);box-shadow:inset 0 0 0 7px #c2c2ae,inset 0 0 0 9px #faf9ed; }
+.trainer .dlab-canvas pattern path { stroke:#c6c2ad; }.trainer .dlab-wire.high .dlab-wire-line { stroke:#77a840; }.trainer .dlab-wire.bus .dlab-wire-line { stroke:#4b895c; }.trainer .dlab-wire.low .dlab-wire-line { stroke:#939d7b; }
+.trainer .dlab-node-name { fill:#4c5942; }.trainer .dlab-canvas-foot { background:#f2f1e7; }
+@media(max-width:1080px) { .clab-side { display:none; }.clab-mobile-catalog { display:block;grid-column:1/-1;margin:0;padding:12px 14px;background:#34313f;color:#e9e7f2;font-size:12px; }.clab-mobile-catalog select { margin-top:7px;font-size:13px; } }
+@media(max-width:760px) { .trainer .dlab-workspace { grid-template-columns:minmax(0,1fr); }.trainer .dlab-inspector { grid-column:1;max-height:none; }.trainer .dlab-canvas { height:460px; }.clab-trainer-head { padding:16px 12px; }.clab-trainer-head h2 { font-size:18px; }.clab-trainer-head>div { min-width:0; } }
