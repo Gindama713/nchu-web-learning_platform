@@ -259,15 +259,15 @@ export const MetricChart={
   setup(props){return ()=>{
     const data=props.data.filter(item=>Number.isFinite(item.value)&&item.value>=0).map((item,index)=>({...item,color:item.color??PALETTE[index%PALETTE.length]}))
     const donut=props.kind==='donut'
-    const chart=donut?donutChart(data):props.kind==='line'?lineChart(data,{max:100,unit:'percent',empty:'至少需要两个有效得分点；不补造数据。'}):columnChart(data,{depth:props.kind==='depth'})
+    const chart=donut?donutChart(data):props.kind==='rank'?rankChart(data,{max:100,unit:'percent'}):props.kind==='line'?lineChart(data,{max:100,unit:'percent',empty:'至少需要两个有效得分点；不补造数据。'}):columnChart(data,{depth:props.kind==='depth'})
     return h('figure',{class:'metric-chart'},[
-      h('figcaption',[h('strong',props.title),h('span',{class:'metric-chart-kind'},({donut:'环形图',line:'折线图',depth:'立体柱图',columns:'柱状图'})[props.kind])]),
+      h('figcaption',[h('strong',props.title),h('span',{class:'metric-chart-kind'},({donut:'环形图',line:'折线图',depth:'立体柱图',rank:'条形图',columns:'柱状图'})[props.kind])]),
       h('p',{class:'metric-chart-note'},props.note),
       chart.empty?h('p',{class:'chart-empty'},chart.empty):h('div',{class:donut?'metric-donut':'metric-plot'},[
-        h('svg',{viewBox:`0 0 ${donut?chart.size:chart.width} ${donut?chart.size:chart.height}`,role:'img','aria-label':props.title},chart.nodes.map(chartNode)),
+        h('svg',{class:props.kind==='rank'?'metric-rank-svg':undefined,viewBox:`0 0 ${donut?chart.size:chart.width} ${donut?chart.size:chart.height}`,role:'img','aria-label':props.title},chart.nodes.map(chartNode)),
         donut&&h('ul',{class:'metric-legend'},chart.rows.map(row=>h('li',[h('i',{style:{background:row.color}}),h('span',row.label),h('b',`${row.value} · ${row.percent}%`)]))),
       ]),
-      h('details',[h('summary','查看图表数据'),h('table',[h('thead',[h('tr',[h('th','项目'),h('th',props.kind==='line'?'得分率（%）':'数量')])]),h('tbody',data.map(item=>h('tr',[h('td',item.label),h('td',String(item.value))])))])]),
+      h('details',[h('summary','查看图表数据'),h('table',[h('thead',[h('tr',[h('th','项目'),h('th',['line','rank'].includes(props.kind)?'百分比（%）':'数量')])]),h('tbody',data.map(item=>h('tr',[h('td',item.label),h('td',String(item.value))])))])]),
     ])
   }},
 }

@@ -1,6 +1,6 @@
 import { h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { AnalyticsClient } from './analytics-client.js'
-import { barChart, chartColors, chartNode, donutChart } from './charts.js'
+import { MetricChart, barChart, chartColors, chartNode, donutChart } from './charts.js'
 
 const labels = { expected_count: '应交人卷次', submitted_count: '已交人卷次', missing_count: '缺交人卷次',
   graded_count: '已批人卷次', partial_count: '待批人卷次', mean_score: '同卷平均分', mean_percentage: '平均百分比',
@@ -196,7 +196,7 @@ export const AnalyticsView = {
               width: '100%',
               style: `max-width:${chart.width}px;height:auto;display:block`,
               role: 'img',
-              'aria-label': '按周到勤率折线图',
+              'aria-label': '按周应到与到勤人次柱状图',
             }, chart.nodes.map(chartNode)),
             h('p', { class: 'chart-legend' }, [
               h('span', {}, [h('i', { style: 'background:#dbe6f5' }), '应到人次']),
@@ -249,6 +249,16 @@ export const AnalyticsView = {
           h('span', { class: 'metric-label' }, labelSet[key]),
           h('strong', { class: ['metric-value', shown(key, m[key]) === '无数据' ? 'empty' : ''] }, shown(key, m[key])),
         ]))),
+        h('div',{class:'metric-grid'},[
+          attendance && h(MetricChart,{title:'每周到勤率趋势',kind:'line',note:'当前统计快照，仅已结算任务；缺少有效分母的周不补零。',data:(value.series??[]).filter(p=>Number.isFinite(p.metrics?.attendance_rate)).map(p=>({label:shanghaiTime(p.period_start).slice(5,10),value:p.metrics.attendance_rate*100}))}),
+          value.dimension==='knowledge' && h(MetricChart,{title:'知识点掌握度对比',kind:'rank',note:'当前快照前12项中的有效客观作答样本；无样本不算零掌握。',data:(m.items??[]).slice(0,12).filter(p=>Number.isFinite(p.mastery)).map(p=>({label:p.title,value:p.mastery*100}))}),
+          value.dimension==='knowledge' && h(MetricChart,{title:'知识点错题数量',note:'当前快照前12项，与下方完整知识明细同口径。',data:(m.items??[]).slice(0,12).map(p=>({label:p.title,value:p.wrong_count}))}),
+          value.dimension==='knowledge' && Number.isInteger(m.completed_knowledge_count) && Number.isInteger(m.published_knowledge_count) && m.published_knowledge_count>=m.completed_knowledge_count && h(MetricChart,{title:'本人知识学习进度',kind:'donut',note:'完成标记与知识掌握度不同；分母为当前发布知识点。',data:[{label:'已完成',value:m.completed_knowledge_count},{label:'尚未完成',value:m.published_knowledge_count-m.completed_knowledge_count}]}),
+          value.dimension==='scores' && h(MetricChart,{title:'课程作业与考试提交情况',kind:'donut',note:'当前统计快照的人卷次；待批阅不并入已评分。',data:[{label:'已评分',value:m.graded_count},{label:'待批阅',value:m.partial_count},{label:'缺交',value:m.missing_count}]}),
+          ['scores','grading'].includes(value.dimension) && h(MetricChart,{title:'有效成绩区间分布',kind:'depth',note:'复用统计接口返回的分数区间与计数；立体效果不增加数据维度。',data:(m.score_bins??[]).map(bin=>({label:bin.label,value:bin.count}))}),
+          value.dimension==='scores' && h(MetricChart,{title:'每周平均得分率',kind:'line',note:'仅当前统计快照的已评分答卷；无成绩的周不记零分。',data:(value.series??[]).filter(p=>Number.isFinite(p.metrics?.mean_percentage)).map(p=>({label:shanghaiTime(p.period_start).slice(5,10),value:p.metrics.mean_percentage}))}),
+          value.dimension==='grading' && h(MetricChart,{title:'电路评测运行异常',note:'当前快照的运行次数，系统故障与教学得分分开统计。',data:[{label:'系统错误',value:m.system_error_count},{label:'超时',value:m.timeout_count},{label:'资源超限',value:m.resource_limit_count}]}),
+        ]),
         value.dimension === 'scores' && m.mean_score === null && m.selected_paper_ids.length > 1 && h('p', '跨卷原始平均分不适用，请查看平均百分比。'),
         value.dimension === 'knowledge' ? (m.items.length
           ? table('知识点掌握度与错题', ['知识点', '作答', '正确', '错题', '掌握度'],

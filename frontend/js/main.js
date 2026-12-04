@@ -1,3 +1,5 @@
+import { AttendanceCharts } from './attendance-charts.js'
+import { MetricChart } from './charts.js'
 import { computed, createApp, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { apiRequest, readApi } from './api.js'
 import { createPoller } from './polling.js'
@@ -51,7 +53,7 @@ import '../styles/wiring-stats.css'
 import '../styles/poll.css'
 
 createApp({
-  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, DigitalLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
+  components: { AttendanceCharts, MetricChart, KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, DigitalLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
   setup() {
     const user = ref(null)
     const practiceEntry = ref(null)
@@ -65,7 +67,7 @@ createApp({
       { id: 'assistant', label: '教学助手' },
     ]
     const initialLocation=new globalThis.URLSearchParams(window.location.hash.slice(1))
-    const tab = ref(initialLocation.has('lab') ? 'lab' : initialLocation.get('tab')==='exam' ? 'exam' : 'course')
+    const tab = ref(initialLocation.has('lab') ? 'lab' : ['exam','stats'].includes(initialLocation.get('tab')) ? initialLocation.get('tab') : 'course')
     const legacyOpen = ref(false)
     const assessmentTab=ref('papers'), assessmentVisited=ref(['papers'])
     function chooseAssessment(id){assessmentTab.value=id;if(!assessmentVisited.value.includes(id))assessmentVisited.value=[...assessmentVisited.value,id]}
@@ -1436,6 +1438,8 @@ createApp({
         <div class="sum-tile"><span>考勤记录</span><strong>{{ records.length }}</strong></div>
         </div>
 
+        <details class="attendance-viz" open><summary>考勤与签到数据看板</summary><AttendanceCharts :records="records" :tasks="tasks" :personal="user.role==='student'" /></details>
+
         <p v-if="user.role === 'teacher'" class="att-meta">访问日志：<a href="/api/v1/logs/access.csv" target="_blank" rel="noopener">导出 CSV</a>　<a href="/api/v1/logs/audit.csv" target="_blank" rel="noopener">关键操作审计 CSV</a>　<a href="/api/v1/logs/access" target="_blank" rel="noopener">JSON</a></p>
 
         <ul class="att-tasks">
@@ -1487,6 +1491,7 @@ createApp({
           v-if="seatData.grid.rows > seatData.classroom.rows || seatData.grid.cols > seatData.classroom.cols"><b class="seatmap-warn">这张任务的座位快照还是 {{ seatData.grid.rows }} 排 × {{ seatData.grid.cols }} 座，图上已按快照撑开</b></template></span>
         <span>已选座 {{ seatList.length }}　未选座 {{ seatData.unseated || 0 }}　已到 {{ seatStats.present + seatStats.late }}　迟到 {{ seatStats.late }}　请假 {{ seatStats.leave }}　缺勤 {{ seatStats.absent }}　未签到 {{ seatStats.pending }}</span>
         </div>
+        <MetricChart v-if="seatData" title="当前课堂已选座学生状态" kind="donut" :note="'仅统计已选座学生；未选座 '+(seatData.unseated||0)+' 人不并入未签到。'" :data="Object.entries(seatStats).map(([status,value])=>({label:seatText(status),value}))" />
         <p v-if="mySeat" class="seatmap-mine"><b>我坐这里</b>座位 {{ seatLabel(mySeat) }}　{{ mySeat.student_no }} {{ mySeat.name }}　{{ mySeat.class_name }}　状态：{{ seatText(mySeat.status) }}
         <button v-if="!checkedIn" type="button" class="secondary" @click="openCheckIn(seatData.task)">签到</button></p>
         <p v-else-if="user.role === 'student'" class="seatmap-mine empty"><b>我还没选座</b>{{ seatList.length ? '点下面任意空位就能坐这里。' : '教室现在是空的，点下面任意空位就能坐这里。' }}</p>
