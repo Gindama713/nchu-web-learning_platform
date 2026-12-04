@@ -1,31 +1,38 @@
 """Flask entry point. Business blueprints own their routes and tables."""
 
 import os
+import re
 import secrets
 import sqlite3
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 import click
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
+from werkzeug.utils import safe_join
 
 from backend.apis import (
     alu,
     analytics,
+    assistant,
     attempts,
     attendance,
     circuit_lab,
+    circuit_projects,
     classroom,
     courses,
     demo,
+    digital_presentation,
     experiments,
     grading,
     identity,
     logs,
     meta,
     papers,
+    polls,
     practices,
     preparations,
     questions,
@@ -90,6 +97,7 @@ def create_app(config=None):
         COOKIE_SECURE=environment == "production",
         DATABASE_PATH=database,
         UPLOAD_ROOT=os.environ.get("UPLOAD_ROOT", "instance/uploads"),
+        AUTO_CLEANUP=os.environ.get("AUTO_CLEANUP", "1" if environment == "production" else "0") == "1",
     )
     if config:
         app.config.update(config)
@@ -97,7 +105,8 @@ def create_app(config=None):
     for blueprint in (identity.bp, courses.bp, attendance.bp, analytics.bp, warnings.bp,
                       recognition.bp, questions.bp, papers.bp, attempts.bp, practices.bp, quizzes.bp,
                       resources.bp, experiments.bp, preparations.bp, demo.bp, wiring.bp, alu.bp, logs.bp,
-                      recommendations.bp, grading.bp, classroom.bp, seat_swap.bp, circuit_lab.bp):
+                      recommendations.bp, grading.bp, classroom.bp, seat_swap.bp, circuit_lab.bp,
+                      polls.bp, assistant.bp, circuit_projects.bp,digital_presentation.bp):
         app.register_blueprint(blueprint, url_prefix="/api/v1")
     if not app.config.get("TESTING"):
         # SPEC-018：Web 进程每5秒扫描过期运行/排队超时（DBD 第7节）。
@@ -127,6 +136,10 @@ def create_app(config=None):
 
     @app.before_request
     def protect_writes():
+        from backend.operations import in_maintenance
+        if (request.path.startswith("/api/v1/") and request.path != "/api/v1/health"
+                and in_maintenance(app.config["DATABASE_PATH"])):
+            raise ApiError(503, "MAINTENANCE", "System is in maintenance; retry after reopening")
         if request.path.startswith("/api/v1/") and request.method in ("POST", "PATCH", "PUT", "DELETE"):
             if not trusted_origin(request.headers.get("Origin")):
                 raise ApiError(403, "CSRF_FAILED", "Untrusted origin")
@@ -179,12 +192,13 @@ def create_app(config=None):
     @app.get("/api/v1/health")
     def health():
         db_ready = database_ready(app.config["DATABASE_PATH"])
-        # SPEC-018：固定 JAR 存在且身份可校验才视为评测就绪；清理失败禁止新任务。
-        from backend.engines.grading import grader_ready
-        ready = grader_ready()
-        status = "ready" if db_ready and ready else "degraded"
-        return result({"web_ready": True, "db_ready": db_ready, "grader_ready": ready,
-                       "status": status},
+        from backend.operations import in_maintenance
+        from backend.runtime import health_details
+        details = health_details(app.config["DATABASE_PATH"])
+        maintenance = in_maintenance(app.config["DATABASE_PATH"])
+        status = "maintenance" if maintenance else "ready" if db_ready and details["grader_ready"] else "degraded"
+        return result({"web_ready": True, "db_ready": db_ready, **details,
+                       "maintenance": maintenance, "status": status},
                       200 if status == "ready" else 503)
 
     @app.get("/api/v1/modules")
@@ -224,11 +238,77 @@ def create_app(config=None):
                 db.close()
         click.echo("Administrator created")
 
+    from backend.operations import register_commands
+    register_commands(app)
+
+    @app.cli.command("engine-check")
+    @click.option("--sandbox", type=click.Choice(["native", "bubblewrap"]), default="bubblewrap" if os.name == "posix" else "native")
+    def engine_check(sandbox):
+        from backend.runtime import check_engine
+        executor = None
+        if sandbox == "bubblewrap":
+            from backend.sandbox import bubblewrap_executor
+            executor = bubblewrap_executor
+        state = check_engine(app.config["DATABASE_PATH"], executor=executor)
+        click.echo("Engine self-test passed" if state["ready"] else "Engine self-test failed: " + state["error"])
+        if not state["ready"]:
+            raise click.ClickException("Grader cannot be declared ready")
+
+    serve_frontend(app)
     return app
+
+
+def serve_frontend(app):
+    """SERVE_DIST=1 时由 Flask 直接托管前端构建产物。
+
+    课堂和教师沙箱往往只给一个 Python 环境，没有 Node，也就跑不了 Vite。
+    构建一次后把 frontend/dist 一起带走，用这个开关就能单进程打开完整界面，
+    不必再起第二个服务、也不会因为跨端口而触发 Origin/CSRF 校验。
+    """
+    if os.environ.get("SERVE_DIST") != "1":
+        return
+    dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    index = dist / "index.html"
+    if not index.is_file():
+        app.logger.warning("SERVE_DIST=1 但 %s 不存在，请先在 frontend 目录执行 npm run build", index)
+        return
+
+    @app.get("/")
+    def frontend_index():
+        return send_from_directory(dist, "index.html")
+
+    @app.get("/assets/<path:name>")
+    def frontend_asset(name):
+        compressed = safe_join(str(dist / 'assets'),name+'.gz')
+        use_gzip = request.accept_encodings.quality('gzip')>0 and compressed and Path(compressed).is_file()
+        response = send_from_directory(dist/'assets',name+'.gz' if use_gzip else name,
+                                       mimetype='text/javascript' if name.endswith('.js') else 'text/css' if name.endswith('.css') else None)
+        response.vary.add('Accept-Encoding')
+        if use_gzip:
+            response.headers['Content-Encoding']='gzip'
+        if re.fullmatch(r'.+-[A-Za-z0-9_-]{8}\.(js|css)',name):
+            response.cache_control.no_cache=False
+            response.cache_control.public=True
+            response.cache_control.max_age=31536000
+            response.cache_control.immutable=True
+        return response
+
+    @app.get("/favicon.ico")
+    def frontend_favicon():
+        if (dist / "favicon.ico").is_file():
+            return send_from_directory(dist, "favicon.ico")
+        return ("", 204)
+
+    app.logger.info("SERVE_DIST=1：已托管 %s", dist)
 
 
 app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # 课堂演示要让同学用手机访问：HOST=0.0.0.0 对外监听（默认仍只本机）。
+    # threaded 必须开：不开的话 Werkzeug 单线程，一个请求处理完才接下一个，
+    # 全班同时刷新会在 socket 层排长队，跟数据库无关也会「卡住」。
+    app.run(host=os.environ.get("HOST", "127.0.0.1"),
+            port=int(os.environ.get("PORT", "5000")),
+            debug=False, threaded=True)

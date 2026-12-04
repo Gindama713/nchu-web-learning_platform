@@ -324,14 +324,17 @@ test('F14 可访问性：每个开关都有 aria-label 与 aria-pressed', async 
 
 test('F15 模拟内核：7485 / 74181 全组合自洽', async () => {
   await check('F15', '电路模拟数值正确性',
-    '7485 全 2048 组合三路互斥完备；74181 全 512 组合 F=(A±B)&15', async () => {
+    '7485 全 2048 组合遵守 TI 级联功能表；74181 全 512 组合 F=(A±B)&15', async () => {
       const rows7485 = truthTable('7485')
       assert.equal(rows7485.length, 2048, '7485 组合数错误')
       for (const row of rows7485) {
-        assert.equal(row.gt + row.eq + row.lt, row.a === row.b ? row.i_lt + row.i_eq + row.i_gt : 1,
-          `7485 输出不合法 A=${row.a} B=${row.b}`)
+        // 独立的八行级联基准，顺序为 ILT、IEQ、IGT；输出 GT、EQ、LT。
+        const cascade = [[1,0,1],[1,0,0],[0,1,0],[0,1,0],[0,0,1],[0,0,0],[0,1,0],[0,1,0]]
+        const truth = row.a > row.b ? [1,0,0] : row.a < row.b ? [0,0,1]
+          : cascade[(row.i_lt << 2) | (row.i_eq << 1) | row.i_gt]
+        assert.deepEqual([row.gt,row.eq,row.lt],truth)
         const expected = row.a > row.b ? 'A>B' : row.a < row.b ? 'A<B'
-          : (row.i_gt ? 'A>B' : row.i_eq ? 'A=B' : row.i_lt ? 'A<B' : '无有效输出')
+          : (truth[0] && truth[2] ? '非互斥输出' : truth[0] ? 'A>B' : truth[1] ? 'A=B' : truth[2] ? 'A<B' : '无有效输出')
         assert.equal(row.relation, expected, `7485 关系错误 A=${row.a} B=${row.b}`)
       }
       const rows74181 = truthTable('74181')
@@ -354,4 +357,18 @@ test('F16 后端不可达：不白屏，给出明确错误与重试入口', asyn
     assert.equal(errors.length, 0, `渲染异常：${errors.join(';')}`)
     return '错误引导可见，无渲染异常'
   })
+})
+
+test('实验箱包含14项，跨实验的同名用例不能共享通过状态', async () => {
+  const { root } = await mount(readySpec())
+  const entries = findAll(root, item => item.type === 'button' && cls(item).includes('clab-side-item'))
+  assert.equal(entries.length, 14)
+  for (const name of ['RAM 读写与保持', 'RAM / ROM 与地址译码', 'CPU-EDU-8 完整数据通路']) {
+    assert.ok(entries.some(item => content(item).includes(name)))
+  }
+  await clickButton(root, '提交')
+  fire(entries.find(item => content(item).includes('74181 + 7400')))
+  await flush()
+  const cases = find(root, item => cls(item).includes('clab-cases'))
+  assert.ok(!content(cases).includes('已通过'))
 })

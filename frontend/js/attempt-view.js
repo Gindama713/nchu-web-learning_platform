@@ -1,5 +1,6 @@
-import { h, onMounted, onUnmounted, ref, watch } from 'vue'
-import { AttemptClient, answerPayload, scorePayload } from './attempt-client.js'
+import { MetricChart } from './charts.js'
+import { h, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { AttemptClient, answerPayload, isAnswered, scorePayload } from './attempt-client.js'
 import { questionTypes } from './question-client.js'
 import { paperTime } from './paper-time.js'
 
@@ -20,12 +21,14 @@ export const AttemptView = {
     const busy = ref(false), error = ref(''), notice = ref('')
     const loaded = ref(false)
     const clock = ref(Date.now())
+    const viewId = useId(), questionNodes = new Map(), marked = ref([])
     let timer
 
     function reset() {
       rows.value = []; total.value = 0; selected.value = null; selectedPaper.value = props.paper
       values.value = {}; drafts.value = []; pending.value = null; confirmed.value = false; conflict.value = false
       loaded.value = false
+      marked.value = []; questionNodes.clear()
     }
     async function run(action, writing = false) {
       if (busy.value) return
@@ -114,7 +117,7 @@ export const AttemptView = {
     })
     onMounted(() => {
       run(boot)
-      if (props.paper?.kind === 'quiz') timer = globalThis.setInterval(() => { clock.value = Date.now() }, 1000)
+      if (props.paper?.end_at) timer = globalThis.setInterval(() => { clock.value = Date.now() }, 1000)
     })
     onUnmounted(() => { epoch++; globalThis.clearInterval(timer) })
 
@@ -122,9 +125,9 @@ export const AttemptView = {
     const field = (text, node) => h('label', [h('span', text), node])
     const input = (label, value, update, extra = {}) => h('input', { 'aria-label': label, value,
       disabled: busy.value, onInput: e => update(e.target.value), ...extra })
-    const check = (label, checked, update, disabled = false) => h('label', { class: 'attempt-check' }, [
+    const check = (label, checked, update, disabled = false, text = label) => h('label', { class: 'attempt-check' }, [
       h('input', { type: 'checkbox', 'aria-label': label, checked, disabled: busy.value || disabled,
-        onChange: e => update(e.target.checked) }), label])
+        onChange: e => update(e.target.checked) }), text])
     const select = (label, value, update, options) => field(label, h('select', { 'aria-label': label, value,
       disabled: busy.value, onChange: e => update(e.target.value) }, options.map(([id, text]) => h('option', { value: id }, text))))
     const submit = (text, disabled = false) => h('button', { type: 'submit', disabled: busy.value || disabled }, text)
@@ -134,34 +137,53 @@ export const AttemptView = {
       const disabled = busy.value || !!pending.value
       if (q.type === 'single' || q.type === 'boolean') {
         const options = q.type === 'boolean' ? [{ key: true, text: '正确' }, { key: false, text: '错误' }] : q.options
-        return h('div', { class: 'attempt-options' }, options.map(option => h('label', [h('input', {
+        return h('div', { class: 'attempt-options' }, [...options.map(option => h('label', {class:values.value[id]===option.key?'picked':''}, [h('input', {
           type: 'radio', name: `answer-${id}`, 'aria-label': `${label} ${option.text}`,
           checked: values.value[id] === option.key, disabled, onChange: () => { values.value[id] = option.key },
-        }), option.text])), button('清空本题', () => { values.value[id] = null }, !!pending.value))
+        }), h('span',{class:'answer-option-key'},q.type==='boolean'?(option.key?'√':'×'):option.key), h('span',option.text)])), button('清空本题', () => { values.value[id] = null }, !!pending.value)])
       }
       if (q.type === 'multiple') return h('div', { class: 'attempt-options' }, q.options.map(option => check(
         `${label} ${option.text}`, (values.value[id] ?? []).includes(option.key), checked => {
           const keys = new Set(values.value[id] ?? [])
           if (checked) keys.add(option.key); else keys.delete(option.key)
           values.value[id] = [...keys]
-        }, !!pending.value)))
+        }, !!pending.value, option.text)))
       if (q.type === 'short') return h('textarea', { 'aria-label': label, value: values.value[id] ?? '', rows: 4,
         maxlength: 5000, disabled, onInput: e => { values.value[id] = e.target.value } })
       return input(label, values.value[id] ?? '', value => { values.value[id] = value }, { type: 'number', step: 'any', disabled })
     }
     function answerForm() {
       const remaining = Math.max(0, Math.ceil((Date.parse(props.paper.end_at) - clock.value) / 1000))
+      const answered = props.paper.items.filter(q=>isAnswered(values.value[q.question_version_id])).length
       return h('form', { class: 'attempt-answer-form', onSubmit: e => { e.preventDefault(); run(send, true) } }, [
-        h('h4', '填写答卷'), h('p', '漏答得0分；已作答简答等待教师评分。提交后不能修改。'),
-        props.paper.kind === 'quiz' && h('p', { class: 'quiz-time' },
+        h('header',{class:'exam-heading'},[h('div',[h('span',{class:'exam-kicker'},'ONLINE ASSESSMENT'),h('h4', '填写答卷'),h('p',props.paper.title)]),h('span',{class:'exam-state'},'作答中')]),
+        h('p',{class:'exam-instructions'}, '漏答得0分；已作答简答等待教师评分。提交后不能修改。'),
+        (props.paper.kind === 'quiz'||props.paper.end_at) && h('p', { class: 'quiz-time' },
           `截止：${paperTime(props.paper.end_at)} · 本机估计剩余 ${Number.isFinite(remaining) ? `${Math.floor(remaining / 60)} 分 ${remaining % 60} 秒` : '—'}。收卷以服务器时间为准。`),
-        h('ol', { class: 'attempt-questions' }, props.paper.items.map(q => h('li', { key: q.question_version_id }, [
-          h('p', `第 ${q.position} 题 · ${questionTypes[q.type]} · ${q.points} 分`),
+        h('div',{class:'exam-workspace'},[
+        h('ol', { class: 'attempt-questions' }, props.paper.items.map(q => h('li', { key: q.question_version_id,
+          id:`${viewId}-question-${q.position}`,ref:el=>{if(el)questionNodes.set(q.position,el)} }, [
+          h('div',{class:'exam-question-head'},[h('p', `第 ${q.position} 题 · ${questionTypes[q.type]} · ${q.points} 分`),
+            h('button',{type:'button',class:'exam-mark','aria-pressed':marked.value.includes(q.position),
+              onClick:()=>{marked.value=marked.value.includes(q.position)?marked.value.filter(p=>p!==q.position):[...marked.value,q.position]}},marked.value.includes(q.position)?'已标记复查':'标记复查')]),
           h('p', { class: 'attempt-text' }, q.stem), answerInput(q),
         ]))),
+        h('aside',{class:'exam-answer-card','aria-label':'答题卡'},[
+          h('h4','答题卡'),h('p',{class:'exam-answer-count','aria-live':'polite'},`已作答 ${answered} / ${props.paper.items.length} 题`),
+          h('progress',{max:props.paper.items.length,value:answered,'aria-label':'作答进度'}),
+          h('nav',{'aria-label':'题号导航'},props.paper.items.map(q=>h('button',{type:'button',
+            class:[isAnswered(values.value[q.question_version_id])?'answered':'',marked.value.includes(q.position)?'marked':''],
+            'aria-label':`跳转第 ${q.position} 题${isAnswered(values.value[q.question_version_id])?'，已作答':'，未作答'}`,
+            onClick:()=>{questionNodes.get(q.position)?.scrollIntoView?.({behavior:'smooth',block:'center'})}},String(q.position)))),
+          h('p',{class:'exam-card-legend'},'绿色：已答 · 圆点：待复查'),h('p','作答暂存在当前页面，确认交卷后才保存到账号。'),
+          h('a',{href:`#${viewId}-submit`,onClick:e=>{e.preventDefault();questionNodes.get('submit')?.scrollIntoView?.({behavior:'smooth',block:'center'})}},'前往交卷'),
+        ]),]),
+        h('div',{class:'exam-submit-bar',id:`${viewId}-submit`,ref:el=>{if(el)questionNodes.set('submit',el)}},[
+        h('strong',`已答 ${answered} 题，未答 ${props.paper.items.length-answered} 题`),
         pending.value && h('p', { role: 'status' }, '提交结果尚未确认，重试会发送同一份答卷。也可重新加载答卷查看是否已提交。'),
         check('确认交卷，接受漏答0分且提交后不可修改', confirmed.value, value => { confirmed.value = value }, !!pending.value),
         submit(pending.value ? '重试原交卷' : '提交整份答卷', !confirmed.value),
+        ]),
       ])
     }
     function resultView() {
@@ -172,12 +194,13 @@ export const AttemptView = {
         h('div', { class: 'attempt-summary', role: 'status' }, [h('strong', statusNames[item.status]),
           h('span', `总分：${item.score === null ? '待全部批阅' : item.score} / ${item.total_points}`),
           h('span', `已定分：${item.partial_score}`)]),
+        h(MetricChart,{title:'本卷逐题得分率',kind:'line',note:'按题号排列，不是时间趋势；待批阅题不绘制，零分保留。',data:item.answers.filter(a=>Number.isFinite(a.score)&&a.max_score>0).map(a=>({label:`第${questions.get(a.question_version_id)?.position??'?'}题`,value:Number((a.score/a.max_score*100).toFixed(2))}))}),
         h('p', `提交时间：${paperTime(item.submitted_at)}${teacher() ? ` · 学生 #${item.student_id}` : ''}`),
         button('重新加载此答卷', () => run(ticket => open(item.id, ticket))),
         conflict.value && h('p', { role: 'alert' }, '评分已被其他会话修改。请重新加载此答卷，再填写批阅。'),
         h('ol', { class: 'attempt-questions' }, item.answers.map(a => {
           const q = questions.get(a.question_version_id)
-          return h('li', { key: a.question_version_id }, [
+          return h('li', { key: a.question_version_id,class:a.correct===true?'answer-correct':a.correct===false?'answer-incorrect':'answer-pending' }, [
             h('p', `第 ${q?.position ?? '?'} 题 · ${questionTypes[q?.type] ?? '题目'} · ${gradeNames[a.grading_status]}`),
             h('p', { class: 'attempt-text' }, q?.stem ?? ''),
             q?.options?.length > 0 && h('ul', q.options.map(option => h('li', { key: option.key }, `${option.key} · ${option.text}`))),
@@ -207,7 +230,7 @@ export const AttemptView = {
       ])
     }
     return () => h('section', { class: `attempt-bank${props.paper ? ' attempt-inline' : ' card'}`, 'aria-busy': busy.value }, [
-      h(props.paper ? 'h4' : 'h2', teacher() ? '答卷批阅' : '答卷历史与结果'),
+      (!props.paper||teacher()||total.value>0||pending.value) && h(props.paper ? 'h4' : 'h2', teacher() ? '答卷批阅' : '答卷历史与结果'),
       button('重新加载答卷', () => run(boot)),
       busy.value && h('p', { role: 'status' }, '正在加载或保存答卷…'),
       error.value && h('p', { role: 'alert' }, error.value), notice.value && h('p', { role: 'status' }, notice.value),
@@ -218,11 +241,15 @@ export const AttemptView = {
         select('筛选答卷试卷', paperFilter.value, value => { paperFilter.value = value }, [['', '全部试卷'], ...papers.value.map(p => [String(p.id), p.title])]),
         select('筛选评分状态', status.value, value => { status.value = value }, [['', '全部状态'], ...Object.entries(statusNames)]), submit('筛选答卷'),
       ]),
-      h('p', `共 ${total.value} 份答卷`),
+      (!props.paper||teacher()||total.value>0) && h('p', `共 ${total.value} 份答卷`),
+      !props.paper && rows.value.length>0 && h('div',{class:'metric-grid'},[
+        h(MetricChart,{title:'答卷评分状态',kind:'donut',note:'当前筛选的本页答卷；待批阅不记为零分。',data:Object.entries(statusNames).map(([status,label])=>({label,value:rows.value.filter(row=>row.status===status).length}))}),
+        h(MetricChart,{title:'已评分答卷分布',note:'仅本页已评分且满分大于0的答卷，按得分率分组。',data:[[0,60,'低于60%'],[60,80,'60—79%'],[80,90,'80—89%'],[90,101,'90—100%']].map(([min,max,label])=>({label,value:rows.value.filter(row=>row.status==='graded'&&Number.isFinite(row.score)&&row.total_points>0&&row.score/row.total_points*100>=min&&row.score/row.total_points*100<max).length}))}),
+      ]),
       h('ul', { class: 'rows' }, rows.value.map(item => h('li', { key: item.id }, button(
         `答卷 #${item.id} · ${statusNames[item.status]}${teacher() ? ` · 学生 #${item.student_id}` : ''}`,
         () => run(ticket => open(item.id, ticket)))))),
-      !rows.value.length && !busy.value && !error.value && h('p', teacher() ? '暂无符合条件的答卷。学生交卷后可在这里批阅。' : '暂无答卷。可在课程试卷中选择进行中的卷作答。'),
+      !rows.value.length && !busy.value && !error.value && (!props.paper||teacher()) && h('p', teacher() ? '暂无符合条件的答卷。学生交卷后可在这里批阅。' : '暂无答卷。可在课程试卷中选择进行中的卷作答。'),
       !props.paper || teacher() ? h('div', { class: 'actions' }, [
         button('答卷上一页', () => { page.value--; run(load) }, page.value <= 1), h('span', `第 ${page.value} 页`),
         button('答卷下一页', () => { page.value++; run(load) }, page.value * 20 >= total.value),

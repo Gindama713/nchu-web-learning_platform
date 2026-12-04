@@ -1,6 +1,6 @@
 import { h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { AnalyticsClient } from './analytics-client.js'
-import { barChart, chartColors, donutChart } from './charts.js'
+import { MetricChart, barChart, chartColors, chartNode, donutChart } from './charts.js'
 
 const labels = { expected_count: '应交人卷次', submitted_count: '已交人卷次', missing_count: '缺交人卷次',
   graded_count: '已批人卷次', partial_count: '待批人卷次', mean_score: '同卷平均分', mean_percentage: '平均百分比',
@@ -39,39 +39,6 @@ const shanghaiFormat = new globalThis.Intl.DateTimeFormat('zh-CN', { timeZone: '
 const shanghaiTime = value => {
   const date = new Date(value)
   return value && Number.isFinite(date.getTime()) ? shanghaiFormat.format(date) : '无时间记录'
-}
-
-const chartNode = node => {
-  if (node.kind === 'line') return h('line', { x1: node.x1, y1: node.y1, x2: node.x2, y2: node.y2, stroke: node.stroke })
-  if (node.kind === 'path') return h('path', {
-    d: node.d, fill: node.fill, stroke: node.stroke, 'stroke-width': node.width ?? 1,
-    'stroke-linejoin': node['stroke-linejoin'],
-    class: node.draw ? 'chart-line' : undefined,
-    pathLength: node.draw ? 1 : undefined,
-  })
-  if (node.kind === 'bar') return h('rect', {
-    x: node.x, y: node.y, width: node.width, height: node.height, fill: node.fill, rx: 3,
-    class: 'chart-bar', style: `animation-delay:${(node.delay ?? 0) * 70}ms`,
-  })
-  if (node.kind === 'dot') return h('circle', {
-    cx: node.cx, cy: node.cy, r: node.r, fill: node.fill, stroke: node.stroke, 'stroke-width': node.width,
-    class: 'chart-dot', style: `animation-delay:${560 + (node.delay ?? 0) * 70}ms`,
-  })
-  if (node.kind === 'arc') return h('circle', {
-    cx: node.cx, cy: node.cy, r: node.r, fill: 'none', stroke: node.color,
-    'stroke-width': node.thickness, 'stroke-dasharray': node.dash, 'stroke-dashoffset': node.offset,
-    transform: `rotate(-90 ${node.cx} ${node.cy})`, class: 'chart-arc',
-  }, [h('title', {}, node.title)])
-  if (node.kind === 'rect') return h('rect', {
-    x: node.x, y: node.y, width: node.width, height: node.height, fill: node.fill,
-  })
-  if (node.kind === 'circle') return h('circle', {
-    cx: node.cx, cy: node.cy, r: node.r, fill: node.fill, stroke: node.stroke, 'stroke-width': node.width,
-  })
-  return h('text', {
-    x: node.x, y: node.y, 'font-size': node.size, fill: node.fill,
-    'text-anchor': node.anchor, 'font-weight': node.bold ? 700 : 400,
-  }, node.text)
 }
 
 export const AnalyticsView = {
@@ -151,9 +118,11 @@ export const AnalyticsView = {
     onMounted(() => { if (props.user.role !== 'admin') run(boot) })
     onUnmounted(forget)
     const button = (label, action, disabled = false) => h('button', { type: 'button', onClick: action, disabled: busy.value || disabled }, label)
-    const input = (label, value, update, type = 'text') => h('label', [label, h('input', { 'aria-label': label, type, value, disabled: !courses.value.length,
+    // aria-label 带上模块名：连线统计卡与本卡同页渲染，两处都叫「原快照编号」时，
+    // 读屏与自动化无法区分（同一页面重复标签），因此这里的可访问名加模块前缀。
+    const input = (label, value, update, type = 'text', aria = label) => h('label', [label, h('input', { 'aria-label': aria, type, value, disabled: !courses.value.length,
       onInput: event => { forget(); update(event.target.value) } })])
-    const select = (label, value, update, options) => h('label', [label, h('select', { 'aria-label': label, value, disabled: !courses.value.length,
+    const select = (label, value, update, options, aria = label) => h('label', [label, h('select', { 'aria-label': aria, value, disabled: !courses.value.length,
       onChange: event => { forget(); update(event.target.value) } }, options.map(([id, text]) => h('option', { value: id }, text)))])
     const table = (caption, headings, rows) => h('div', { class: 'analytics-scroll', tabindex: 0, role: 'region', 'aria-label': caption }, [h('table', [h('caption', caption),
       h('thead', [h('tr', headings.map(label => h('th', { scope: 'col' }, label)))]),
@@ -227,7 +196,7 @@ export const AnalyticsView = {
               width: '100%',
               style: `max-width:${chart.width}px;height:auto;display:block`,
               role: 'img',
-              'aria-label': '按周到勤率折线图',
+              'aria-label': '按周应到与到勤人次柱状图',
             }, chart.nodes.map(chartNode)),
             h('p', { class: 'chart-legend' }, [
               h('span', {}, [h('i', { style: 'background:#dbe6f5' }), '应到人次']),
@@ -240,7 +209,10 @@ export const AnalyticsView = {
       const value = data.value, m = value.metrics
       const attendance = value.dimension === 'attendance'
       const labelSet = attendance ? attendanceLabels : labels
-      const keys = Object.keys(labelSet).filter(key => Object.hasOwn(m, key))
+      // 「本人完成知识点/进度」是学生个人指标；教师视角该字段恒为空，别摆一排「无数据」
+      const personalOnly = new Set(['completed_knowledge_count', 'progress'])
+      const keys = Object.keys(labelSet).filter(key => Object.hasOwn(m, key)
+        && !(props.user.role === 'teacher' && personalOnly.has(key)))
       // 考勤周趋势只带 6 个核心列，否则 11 列要横向拖。
       const seriesKeys = attendance
         ? ['expected_count', 'present_count', 'late_count', 'leave_count', 'absent_count', 'attendance_rate']
@@ -277,6 +249,16 @@ export const AnalyticsView = {
           h('span', { class: 'metric-label' }, labelSet[key]),
           h('strong', { class: ['metric-value', shown(key, m[key]) === '无数据' ? 'empty' : ''] }, shown(key, m[key])),
         ]))),
+        h('div',{class:'metric-grid'},[
+          attendance && h(MetricChart,{title:'每周到勤率趋势',kind:'line',note:'当前统计快照，仅已结算任务；缺少有效分母的周不补零。',data:(value.series??[]).filter(p=>Number.isFinite(p.metrics?.attendance_rate)).map(p=>({label:shanghaiTime(p.period_start).slice(5,10),value:p.metrics.attendance_rate*100}))}),
+          value.dimension==='knowledge' && h(MetricChart,{title:'知识点掌握度对比',kind:'rank',note:'当前快照前12项中的有效客观作答样本；无样本不算零掌握。',data:(m.items??[]).slice(0,12).filter(p=>Number.isFinite(p.mastery)).map(p=>({label:p.title,value:p.mastery*100}))}),
+          value.dimension==='knowledge' && h(MetricChart,{title:'知识点错题数量',note:'当前快照前12项，与下方完整知识明细同口径。',data:(m.items??[]).slice(0,12).map(p=>({label:p.title,value:p.wrong_count}))}),
+          value.dimension==='knowledge' && Number.isInteger(m.completed_knowledge_count) && Number.isInteger(m.published_knowledge_count) && m.published_knowledge_count>=m.completed_knowledge_count && h(MetricChart,{title:'本人知识学习进度',kind:'donut',note:'完成标记与知识掌握度不同；分母为当前发布知识点。',data:[{label:'已完成',value:m.completed_knowledge_count},{label:'尚未完成',value:m.published_knowledge_count-m.completed_knowledge_count}]}),
+          value.dimension==='scores' && h(MetricChart,{title:'课程作业与考试提交情况',kind:'donut',note:'当前统计快照的人卷次；待批阅不并入已评分。',data:[{label:'已评分',value:m.graded_count},{label:'待批阅',value:m.partial_count},{label:'缺交',value:m.missing_count}]}),
+          ['scores','grading'].includes(value.dimension) && h(MetricChart,{title:'有效成绩区间分布',kind:'depth',note:'复用统计接口返回的分数区间与计数；立体效果不增加数据维度。',data:(m.score_bins??[]).map(bin=>({label:bin.label,value:bin.count}))}),
+          value.dimension==='scores' && h(MetricChart,{title:'每周平均得分率',kind:'line',note:'仅当前统计快照的已评分答卷；无成绩的周不记零分。',data:(value.series??[]).filter(p=>Number.isFinite(p.metrics?.mean_percentage)).map(p=>({label:shanghaiTime(p.period_start).slice(5,10),value:p.metrics.mean_percentage}))}),
+          value.dimension==='grading' && h(MetricChart,{title:'电路评测运行异常',note:'当前快照的运行次数，系统故障与教学得分分开统计。',data:[{label:'系统错误',value:m.system_error_count},{label:'超时',value:m.timeout_count},{label:'资源超限',value:m.resource_limit_count}]}),
+        ]),
         value.dimension === 'scores' && m.mean_score === null && m.selected_paper_ids.length > 1 && h('p', '跨卷原始平均分不适用，请查看平均百分比。'),
         value.dimension === 'knowledge' ? (m.items.length
           ? table('知识点掌握度与错题', ['知识点', '作答', '正确', '错题', '掌握度'],
@@ -294,7 +276,7 @@ export const AnalyticsView = {
     return () => props.user.role === 'admin' ? null : h('section', { class: 'card analytics-bank', 'aria-busy': busy.value }, [
       h('h2', '知识与成绩分析'), h('p', '选好课程和时间段，点「查询统计」。刷新页面会恢复上次结果，重新查询才更新；时间留空统计最近 28 天。'),
       h('div', { class: 'analytics-filters' }, [
-        select('统计课程', course.value, v => { course.value = v; runId.value = '' }, courses.value.map(c => [String(c.id), c.title])),
+        select('统计课程', course.value, v => { course.value = v; runId.value = '' }, courses.value.map(c => [String(c.id), c.title]), '统计课程（知识与成绩分析）'),
         select('统计维度', filters.dimension, v => { filters.dimension = v }, [['knowledge', '知识掌握度、错题与进度'], ['attendance', '考勤与学习表现'], ['scores', '分类成绩'], ['grading', '电路评测通过率与运行可靠性']]),
         input('统计起始时间', filters.from, v => { filters.from = v }, 'datetime-local'),
         input('统计结束时间', filters.to, v => { filters.to = v }, 'datetime-local'),
@@ -306,7 +288,7 @@ export const AnalyticsView = {
       h('details', { class: 'analytics-restore' }, [
         h('summary', {}, '按快照编号恢复以前的结果'),
         h('div', { class: 'analytics-restore-row' }, [
-          input('原快照编号', runId.value, v => { runId.value = v }, 'number'),
+          input('原快照编号', runId.value, v => { runId.value = v }, 'number', '原快照编号（知识与成绩分析）'),
           button('恢复原快照', () => run(restore), !course.value || !runId.value),
         ]),
       ]),

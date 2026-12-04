@@ -1,26 +1,33 @@
-import { computed, createApp, nextTick, onMounted, reactive, ref } from 'vue'
+import { AttendanceCharts } from './attendance-charts.js'
+import { MetricChart } from './charts.js'
+import { computed, createApp, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { apiRequest, readApi } from './api.js'
-import { QuestionBankView } from './question-view.js'
-import { PaperView } from './paper-view.js'
-import { AttemptView } from './attempt-view.js'
-import { PracticeView } from './practice-view.js'
-import { KnowledgeView } from './knowledge-view.js'
-import { AnalyticsView } from './analytics-view.js'
-import { ResourceView } from './resource-view.js'
-import { ExperimentView } from './experiment-view.js'
-import { GradingView } from './grading-view.js'
-import { QAView } from './qa-view.js'
-import { RecommendationView } from './recommendation-view.js'
-import { DemoView } from './demo-view.js'
-import { AluView } from './alu-view.js'
-import { CircuitLabView } from './circuit-lab-view.js'
-import { KnowledgeGraphView } from './knowledge-graph-view.js'
-import { RecognitionView } from './recognition-view.js'
-import { WarningView } from './warning-view.js'
-import { PreparationView } from './preparation-view.js'
-import { WiringView } from './wiring-view.js'
-import { WiringStatsView } from './wiring-stats-view.js'
+import { createPoller } from './polling.js'
 import { GesturePad } from './gesture-pad.js'
+import { PollModal, PollPanel } from './poll-view.js'
+// 各页签的视图按需加载：数字实验室 / 电路仿真 / 助手这些大户不再拖慢首屏。
+const QuestionBankView = defineAsyncComponent(() => import('./question-view.js').then(m => m.QuestionBankView))
+const PaperView = defineAsyncComponent(() => import('./paper-view.js').then(m => m.PaperView))
+const AttemptView = defineAsyncComponent(() => import('./attempt-view.js').then(m => m.AttemptView))
+const PracticeView = defineAsyncComponent(() => import('./practice-view.js').then(m => m.PracticeView))
+const KnowledgeView = defineAsyncComponent(() => import('./knowledge-view.js').then(m => m.KnowledgeView))
+const AnalyticsView = defineAsyncComponent(() => import('./analytics-view.js').then(m => m.AnalyticsView))
+const ResourceView = defineAsyncComponent(() => import('./resource-view.js').then(m => m.ResourceView))
+const ExperimentView = defineAsyncComponent(() => import('./experiment-view.js').then(m => m.ExperimentView))
+const GradingView = defineAsyncComponent(() => import('./grading-view.js').then(m => m.GradingView))
+const QAView = defineAsyncComponent(() => import('./qa-view.js').then(m => m.QAView))
+const RecommendationView = defineAsyncComponent(() => import('./recommendation-view.js').then(m => m.RecommendationView))
+const DemoView = defineAsyncComponent(() => import('./demo-view.js').then(m => m.DemoView))
+const AluView = defineAsyncComponent(() => import('./alu-view.js').then(m => m.AluView))
+const CircuitLabView = defineAsyncComponent(() => import('./circuit-lab-view.js').then(m => m.CircuitLabView))
+const DigitalLabView = defineAsyncComponent(() => import('./digital-lab-view.js').then(m => m.DigitalLabView))
+const KnowledgeGraphView = defineAsyncComponent(() => import('./knowledge-graph-view.js').then(m => m.KnowledgeGraphView))
+const RecognitionView = defineAsyncComponent(() => import('./recognition-view.js').then(m => m.RecognitionView))
+const WarningView = defineAsyncComponent(() => import('./warning-view.js').then(m => m.WarningView))
+const AssistantView = defineAsyncComponent(() => import('./assistant-view.js').then(m => m.AssistantView))
+const PreparationView = defineAsyncComponent(() => import('./preparation-view.js').then(m => m.PreparationView))
+const WiringView = defineAsyncComponent(() => import('./wiring-view.js').then(m => m.WiringView))
+const WiringStatsView = defineAsyncComponent(() => import('./wiring-stats-view.js').then(m => m.WiringStatsView))
 import '../styles/main.css'
 import '../styles/knowledge.css'
 import '../styles/questions.css'
@@ -35,15 +42,18 @@ import '../styles/qa.css'
 import '../styles/demos.css'
 import '../styles/alu.css'
 import '../styles/circuit-lab.css'
+import '../styles/digital-lab.css'
 import '../styles/graph.css'
 import '../styles/recognition.css'
 import '../styles/warnings.css'
+import '../styles/assistant.css'
 import '../styles/preparations.css'
 import '../styles/wiring.css'
 import '../styles/wiring-stats.css'
+import '../styles/poll.css'
 
 createApp({
-  components: { KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, KnowledgeGraphView, RecognitionView, WarningView, PreparationView, WiringView, WiringStatsView, GesturePad },
+  components: { AttendanceCharts, MetricChart, KnowledgeView, QuestionBankView, PaperView, AttemptView, PracticeView, AnalyticsView, ResourceView, ExperimentView, GradingView, QAView, RecommendationView, DemoView, AluView, CircuitLabView, DigitalLabView, KnowledgeGraphView, RecognitionView, WarningView, AssistantView, PreparationView, WiringView, WiringStatsView, GesturePad, PollPanel, PollModal },
   setup() {
     const user = ref(null)
     const practiceEntry = ref(null)
@@ -54,8 +64,14 @@ createApp({
       { id: 'exam', label: '测评与练习' },
       { id: 'lab', label: '实验与演示' },
       { id: 'stats', label: '考勤与学情' },
+      { id: 'assistant', label: '教学助手' },
     ]
-    const tab = ref('course')
+    const initialLocation=new globalThis.URLSearchParams(window.location.hash.slice(1))
+    const tab = ref(initialLocation.has('lab') ? 'lab' : ['exam','stats'].includes(initialLocation.get('tab')) ? initialLocation.get('tab') : 'course')
+    const legacyOpen = ref(false)
+    const assessmentTab=ref('papers'), assessmentVisited=ref(['papers'])
+    function chooseAssessment(id){assessmentTab.value=id;if(!assessmentVisited.value.includes(id))assessmentVisited.value=[...assessmentVisited.value,id]}
+    const assistantEntry=ref(null)
     // 按任务聚合考勤记录，用于任务卡片的到勤进度条
     // 课程封面：按 id 取 B 色板里的纯色，同一门课颜色固定，避免刷新变来变去。
     // 纯展示常量，不参与任何逻辑判断；长度保持 8，取模结果不变。
@@ -129,12 +145,24 @@ createApp({
     }
     function openRecommendedPractice(entry) {
       practiceEntry.value = entry
+      chooseAssessment('practice')
       document.querySelector('.practice-bank')?.scrollIntoView({ behavior: 'smooth' })
     }
     const csrf = ref('')
+    const authBusy = ref(true)
+    const analyticsOpen = ref(false)
     // 后台业务数据就绪状态：空库登录后给出明确引导，避免「登录成功却一片空白」。
     const readiness = ref(null)
     const message = ref('')
+    let overviewController = null
+    // 顶栏与登录页共用一条状态文案：按内容区分成功/失败配色，并在几秒后自动淡出
+    const messageTone = computed(() => /不正确|失败|错误|不一致|必填|请先|不能|无法|超时|拒绝/.test(message.value) ? 'error' : 'ok')
+    let messageTimer = 0
+    watch(message, value => {
+      window.clearTimeout(messageTimer)
+      if (!value) return
+      messageTimer = window.setTimeout(() => { if (message.value === value) message.value = '' }, 6000)
+    })
     const courses = ref([])
     const people = ref([])
     const courseId = ref(null)
@@ -149,6 +177,8 @@ createApp({
     const recognition = ref(null)
     const draft = ref('[]')
     const secretCode = ref('')
+    // 签到码只显示在它所属的那条任务上：轮换哪条、就贴在哪条的任务头上
+    const secretCodeTask = ref(null)
     const auth = reactive({ student_no: '', name: '', password: '' })
     // 登录页把「登录」和「注册」分成两个页签，不再把注册姓名、演示账号、使用说明全堆在一个卡片里
     const authMode = ref('login')
@@ -172,12 +202,75 @@ createApp({
     // 教室规模：教师可以按自己的教室改行列，预设只是快捷入口
     const room = ref(null)
     const roomForm = reactive({ name: '', template: 'custom', rows: 10, cols: 12, aisle_every: 0 })
+    // 161 个成员、390 条考勤明细直接铺开会把整页拉成一条长龙，所以两处都做成
+    // 「先筛选、定高滚动、分批显示」：默认各显示 40 条，点一下再加 100 条。
+    const memberQuery = ref('')
+    const membersShown = ref(40)
+    const recordTask = ref('all')
+    const recordStatus = ref('all')
+    const recordQuery = ref('')
+    const recordsShown = ref(40)
     let courseEpoch = 0
     // 切课时先清空再拉数据，中间那一瞬间任务数是 0，概览里会闪「0 → 2」。
     // 加载期间改成显示省略号，等数据到了再出数字。
     const courseBusy = ref(false)
 
+    // ---------- 成员名单 / 考勤明细：筛选 + 分批显示 ----------
+    // 161 个成员、390 条明细铺开来会把页面拉成一条长龙。这里统一做三件事：
+    // 关键字筛选（姓名/学号/班级）、定高滚动区、每次只渲染 40 条、按需再加 100 条。
+    const filteredMembers = computed(() => {
+      const keyword = memberQuery.value.trim().toLowerCase()
+      if (!keyword) return members.value
+      return members.value.filter(member =>
+        [member.name, member.student_no, member.class_name ?? '']
+          .some(field => String(field).toLowerCase().includes(keyword)))
+    })
+    const visibleMembers = computed(() => filteredMembers.value.slice(0, membersShown.value))
+    const membersActive = computed(() => members.value.filter(member => member.active).length)
+
+    // 明细里只有 student_id/task_id，展示时换成姓名和任务标题，否则一行一个 #12 谁也看不懂
+    const memberIndex = computed(() => {
+      const index = new Map()
+      members.value.forEach(member => index.set(member.user_id, member))
+      return index
+    })
+    const taskIndex = computed(() => {
+      const index = new Map()
+      tasks.value.forEach(task => index.set(task.id, task))
+      return index
+    })
+    const recordStatuses = [
+      { value: 'present', label: '已到' }, { value: 'late', label: '迟到' },
+      { value: 'leave', label: '请假' }, { value: 'absent', label: '缺勤' },
+    ]
+    const filteredRecords = computed(() => {
+      const keyword = recordQuery.value.trim().toLowerCase()
+      return records.value.filter(record => {
+        if (recordTask.value !== 'all' && record.task_id !== Number(recordTask.value)) return false
+        if (recordStatus.value !== 'all' && record.status !== recordStatus.value) return false
+        if (!keyword) return true
+        const member = memberIndex.value.get(record.student_id)
+        return [member?.name, member?.student_no]
+          .some(field => String(field ?? '').toLowerCase().includes(keyword))
+      })
+    })
+    const visibleRecords = computed(() => filteredRecords.value.slice(0, recordsShown.value))
+    function memberText(studentId) {
+      const member = memberIndex.value.get(studentId)
+      return member ? `${member.name} · ${member.student_no}` : `学生 #${studentId}`
+    }
+    function taskText(taskId) {
+      const task = taskIndex.value.get(taskId)
+      return task ? task.title : `任务 #${taskId}`
+    }
+    // 换筛选条件时把「已显示条数」收回到 40，不然上一次点开的 300 条会一直挂着
+    watch([memberQuery], () => { membersShown.value = 40 })
+    watch([recordTask, recordStatus, recordQuery], () => { recordsShown.value = 40 })
+
     function clearCourse() {
+      overviewController?.abort()
+      analyticsOpen.value = false
+      assistantEntry.value=null
       courseEpoch += 1
       courseId.value = null
       members.value = []
@@ -190,8 +283,21 @@ createApp({
       recognition.value = null
       draft.value = '[]'
       secretCode.value = ''
+      secretCodeTask.value = null
       seatData.value = null
       seatDetail.value = null
+      // 换账号或切课时必须把座位图收起：否则 seatOpen 还指向上一个人的任务，
+      // 而 seatData 已经清空，新用户一进考勤页就会看到「座位图没加载出来」。
+      window.clearTimeout(seatTimer)
+      seatOpen.value = null
+      seatDrop.value = false
+      // 名单/明细的筛选条件跟着课程走，换课不重置会让人以为数据丢了
+      memberQuery.value = ''
+      membersShown.value = 40
+      recordTask.value = 'all'
+      recordStatus.value = 'all'
+      recordQuery.value = ''
+      recordsShown.value = 40
       room.value = null
       check.task_id = ''
       check.code = ''
@@ -234,6 +340,7 @@ createApp({
       }
     }
     async function loadReadiness() {
+      if (user.value?.role === 'student') return
       // 端点需登录且无副作用；未登录或请求失败时静默降级，只影响引导条显示。
       try { readiness.value = await readApi('/api/v1/circuit-lab/bootstrap') }
       catch { readiness.value = null }
@@ -275,7 +382,7 @@ createApp({
       const [taskRows, leaveRows, recordRows, warningRows, memberPage, roomRow] = await Promise.all([
         readApi(`${base}/attendance-tasks?page_size=100`),
         readApi(`${base}/leave-requests?page_size=100`),
-        readApi(`${base}/attendance-records?page_size=100`),
+        readAll(`${base}/attendance-records`),
         teacher ? readApi(`${base}/warnings?page_size=100`) : Promise.resolve([]),
         teacher ? readAll(`${base}/members`) : Promise.resolve({ rows: [], total: 0 }),
         teacher ? readApi(`${base}/classroom`) : Promise.resolve(null),
@@ -283,7 +390,7 @@ createApp({
       if (courseEpoch !== epoch || courseId.value !== id || user.value !== currentUser) return
       tasks.value = taskRows
       leaves.value = leaveRows
-      records.value = recordRows
+      records.value = recordRows.rows
       warnings.value = warningRows
       members.value = memberPage.rows
       membersTotal.value = memberPage.total
@@ -326,11 +433,13 @@ createApp({
       if (user.value.role !== 'admin' && !courseId.value && courses.value.length) {
         await selectCourse(courses.value[0].id)
       }
-      // 别人在等他答复的换位申请，登录就弹出来
-      await pollIncoming()
+      // Classroom reminders are started once by the shared lifecycle below.
     }
     async function login() {
-      await act(loginRequest, '登录成功。')
+      if (authBusy.value) return
+      authBusy.value = true
+      try { await act(loginRequest, '登录成功。') }
+      finally { authBusy.value = false }
     }
     function fillTeacher() {
       auth.student_no = 'teacher'
@@ -344,12 +453,15 @@ createApp({
       message.value = `已填入学生账号 ${number}，密码与学号相同。`
     }
     async function register() {
-      await act(async () => {
+      if (authBusy.value) return
+      authBusy.value = true
+      try { await act(async () => {
         const number = auth.student_no
         await apiRequest('/api/v1/auth/register', 'POST', { student_no: number, name: auth.name })
         auth.password = number
         await loginRequest()
-      }, '学生账号已注册，默认密码为学号。')
+      }, '学生账号已注册，默认密码为学号。') }
+      finally { authBusy.value = false }
     }
     async function loadSeats(taskId) {
       await act(async () => {
@@ -360,6 +472,20 @@ createApp({
           ? (data.seats ?? []).find(seat => seat.student_id === user.value.id) ?? null
           : null
       })
+    }
+    // 课堂演示时别人坐下/换座/签到，其他人的图上要自己动，不用手动刷新页面。
+    // 只在座位图展开且页面可见时拉；数据没变就不重绘，返回「有没有变」给统一节拍器做退避。
+    async function silentRefreshSeats(signal) {
+      if (!user.value || !courseId.value || !seatOpen.value || document.hidden) return false
+      const taskId = seatData.value?.task?.id
+      if (!taskId) return false
+      try {
+        const data = await readApi('/api/v1/attendance-tasks/' + taskId + '/seats', undefined, { signal })
+        if (signal?.aborted || seatData.value?.task?.id !== taskId) return false
+        if (JSON.stringify(data) === JSON.stringify(seatData.value)) return false
+        seatData.value = data
+        return true
+      } catch (failure) { if (failure.name !== 'AbortError') throw failure; return false }
     }
     // 座位图从任务卡里下拉展开：展开/收起都走 CSS grid-rows 过渡，先挂载再翻 open 类
     const seatOpen = ref(null)
@@ -438,15 +564,20 @@ createApp({
       seatSwap.ttl = data.ttl_minutes
     }
     // 登录后和每 20 秒拉一次：对方答复 / 过期都要在界面上及时反映出来
-    async function pollIncoming() {
+    async function pollIncoming(signal, strict = false) {
       if (user.value?.role !== 'student') { seatSwap.modal = null; return }
+      if (document.hidden) return
       try {
-        const data = await readApi('/api/v1/seat-swaps/incoming')
+        const currentUser = user.value
+        const data = await readApi('/api/v1/seat-swaps/incoming', undefined, { signal })
+        if (signal?.aborted || user.value !== currentUser) return false
+        const changed = (data.items[0]?.id ?? null) !== (seatSwap.modal?.id ?? null)
         seatSwap.modal = data.items[0] ?? null
         seatSwap.ttl = data.ttl_minutes
         seatSwap.now = Date.now()
-        if (seatSwap.modal && courseId.value) await loadSwaps()
-      } catch { /* 轮询失败不打断页面 */ }
+        if (changed && seatSwap.modal && courseId.value) await loadSwaps()
+        return changed
+      } catch (failure) { if (strict && failure.name !== 'AbortError') throw failure }
     }
     async function sitHere(cell) {
       if (seatSwap.busy || user.value?.role !== 'student') return
@@ -605,6 +736,18 @@ createApp({
         message.value = `已按班排座，${data.placed} 人入座。`
       })
     }
+    async function clearSeats() {
+      if (!window.confirm('清空教室座位？所有学生都会被撤出座位表，之后由学生自己点空位入座。\n已结束任务的座位历史会保留。')) return
+      await act(async () => {
+        const data = await write(`/api/v1/courses/${courseId.value}/classroom/seats`, 'DELETE')
+        syncRoom(data)
+        if (seatData.value) await loadSeats(seatData.value.task.id)
+        message.value = `教室已清空，撤下 ${data.removed} 个座位。` +
+          (data.open_tasks
+            ? '学生打开座位图点空位即可入座，坐下会自动弹签到。'
+            : '现在没有进行中的任务：已结束任务的座位图保留当时的历史，新开一条任务后学生选座才会显示在这张图上。')
+      })
+    }
     async function unseat(studentId) {
       await act(async () => {
         await write(`/api/v1/courses/${courseId.value}/seats/${studentId}`, 'PATCH', { clear: true })
@@ -625,18 +768,57 @@ createApp({
         notifications.value = []
       }, '已退出。')
     }
+    // 概览四块统计只需任务/请假与成员总数：先轻量拉一遍，避免首登「课程成员 0」。
+    async function loadOverviewStats() {
+      const currentUser = user.value, id = courseId.value
+      if (!currentUser || !id || tab.value !== 'course') return
+      overviewController?.abort()
+      const controller = new globalThis.AbortController()
+      overviewController = controller
+      const options = { signal: controller.signal }
+      try {
+        const base = `/api/v1/courses/${id}`
+        const [taskRows, leaveRows] = await Promise.all([
+          readApi(`${base}/attendance-tasks?page_size=100`, undefined, options),
+          readApi(`${base}/leave-requests?page_size=100`, undefined, options),
+        ])
+        let memberTotal = null
+        if (currentUser.role === 'teacher') {
+          // readApi 只回 data 数组，人数在列表响应的 total 字段里，直接取一次
+          const response = await fetch(`${base}/members?page=1&page_size=1`, options)
+          const body = await response.json()
+          if (response.ok) memberTotal = Number(body.total ?? 0)
+        }
+        if (controller.signal.aborted || tab.value !== 'course' || user.value !== currentUser || courseId.value !== id) return
+        tasks.value = taskRows
+        leaves.value = leaveRows
+        if (memberTotal !== null) membersTotal.value = memberTotal
+      } catch { /* 概览统计失败不挡登录，考勤页还有完整数据可看 */ }
+    }
     async function selectCourse(id) {
       clearCourse()
       courseId.value = Number(id)
       courseBusy.value = true
       try {
-        await act(refreshCourse, '课程已加载。')
+        if(tab.value==='stats')await act(refreshCourse, '课程已加载。')
+        else if (tab.value === 'course') await loadOverviewStats()
       } finally {
         courseBusy.value = false
       }
       // 换位申请是按课程查的，切课后重新拉一次
-      if (user.value?.role === 'student') await act(loadSwaps, '')
+      if (tab.value==='stats'&&user.value?.role === 'student') await act(loadSwaps, '')
     }
+    watch(tab,name=>{
+      if (name !== 'course') overviewController?.abort()
+      if (name !== 'stats') analyticsOpen.value = false
+      // 换页签回到页首，别停在上一页的中段
+      window.scrollTo(0, 0)
+      if(name==='course'&&courseId.value)loadOverviewStats()
+      if(name==='stats'&&courseId.value)act(async()=>{
+        await refreshCourse()
+        if(user.value?.role==='student')await loadSwaps()
+      },'课程已加载。')
+    })
     // 概览里的统计块：点一下就跳到对应分区，省得去下面找按钮
     function jump(name, anchor) {
       tab.value = name
@@ -648,8 +830,10 @@ createApp({
     }
     // 点课程卡片 = 进入这门课的考勤：要切课先切，然后直接落到「考勤与学情」。
     // 只有一门课时原来那句「点击卡片切换」点了毫无反应，现在卡片一律是入口。
-    async function enterCourse(id) {
-      if (Number(id) !== courseId.value) await selectCourse(id)
+    function enterCourse(id) {
+      if (Number(id) !== courseId.value) { clearCourse(); courseId.value = Number(id) }
+      // The stats-tab watcher loads this course once. Loading the overview here
+      // first would immediately repeat its task/leave queries in refreshCourse.
       tab.value = 'stats'
     }
     async function createCourse() {
@@ -712,6 +896,7 @@ createApp({
         const data = await write(`/api/v1/courses/${id}/attendance-tasks`, 'POST', payload)
         if (courseEpoch === epoch && courseId.value === id) {
           secretCode.value = data.code
+          secretCodeTask.value = data.id
           if (taskPattern.pattern) {
             taskPattern.pattern = null
             taskPattern.first = null
@@ -725,7 +910,10 @@ createApp({
       await act(async () => {
         const epoch = courseEpoch
         const data = await write(`/api/v1/attendance-tasks/${id}/rotate-code`, 'POST')
-        if (courseEpoch === epoch) secretCode.value = data.code
+        if (courseEpoch === epoch) {
+          secretCode.value = data.code
+          secretCodeTask.value = id
+        }
       }, '新签到码已生效，旧码失效。')
     }
     async function close(id) {
@@ -733,7 +921,7 @@ createApp({
         const epoch = courseEpoch
         await write(`/api/v1/attendance-tasks/${id}/close`, 'POST')
         if (courseEpoch === epoch) {
-          secretCode.value = ''
+          if (secretCodeTask.value === id) { secretCode.value = ''; secretCodeTask.value = null }
           await refreshCourse()
         }
       }, '缺勤已结算。')
@@ -970,6 +1158,15 @@ createApp({
         await refreshCourse()
       }, '预警已标记处理。')
     }
+    // SPEC-020：助手只给建议，动作仍走原有入口，避免助手绕过业务校验。
+    function assistantAction(action) {
+      const payload = action?.payload ?? {}
+      if(action?.kind==='open_lab') { window.location.hash=new globalThis.URLSearchParams({lab:payload.lesson_id}).toString(); return jump('lab') }
+      if (action?.kind === 'warning_run') return warn()
+      if (action?.kind === 'practice') { chooseAssessment('practice');return jump('exam') }
+      if (action?.kind === 'navigate') return jump(payload.tab || 'stats')
+    }
+    function askFromLab(entry){assistantEntry.value={...entry,id:Date.now()};jump('assistant')}
     async function upload(event) {
       const file = event.target.files?.[0]
       if (!file) return
@@ -994,31 +1191,44 @@ createApp({
         if (courseEpoch === epoch && recognition.value?.id === id) recognition.value = confirmed
       }, '结构草稿已确认，不会自动运行或计分。')
     }
+    // 统一节拍器：全班几十个页面不能各跑各的固定定时器。
+    // 请求串行，12 秒起步、空闲退到45秒，隐藏暂停，连续三次失败停止。
+    // 实测 1 秒固定轮询打到 ~440 req/s，把开发服务器和 SQLite 一起拖垮（650 个 503）。
+    const livePoller = createPoller(async signal => {
+      const changed = await pollIncoming(signal, true)
+      if (tab.value === 'stats' && seatOpen.value) return (await silentRefreshSeats(signal)) || changed
+      return changed
+    }, {base:12000,max:45000,active:()=>Boolean(user.value&&courseId.value),
+      onError:(_failure,paused)=>{if(paused)message.value='课堂自动更新已暂停，切回页面可重试。'}})
+    watch([()=>user.value?.id,courseId],()=>{livePoller.stop();if(user.value&&courseId.value)livePoller.start()})
+    let countdownTimer = 0
+    function refreshVisible() {
+      if (document.hidden || !user.value || !courseId.value || tab.value !== 'stats') return
+      refreshCourse().then(() => seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null).catch(()=>{})
+    }
     onMounted(async () => {
-      await session()
-      // 换位提醒：登录后先拉一次（已登录状态刷新页面也要弹），之后每 20 秒轮询；
-      // 单独的 1 秒 tick 只负责把倒计时数字走动起来，不发请求。
-      await pollIncoming()
-      window.setInterval(pollIncoming, 20000)
-      window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
+      try { await session() }
+      finally { authBusy.value = false }
+      // 换位申请和座位图共用一个自适应节拍；倒计时数字仍用 1 秒 tick，不发请求。
+      countdownTimer=window.setInterval(() => { seatSwap.now = Date.now() }, 1000)
       // 切回这个页面时补一次刷新：后台数据（老师结算、管理员重置演示数据）变了，
       // 页面还留着旧 records，就会变成「我明明没签到，按钮却不见了」。
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible' || !user.value || !courseId.value) return
-        refreshCourse().then(() => (seatData.value && seatOpen.value ? loadSeats(seatData.value.task.id) : null))
-          .catch(() => {})
-      })
+      document.addEventListener('visibilitychange', refreshVisible)
     })
-    return { user, practiceEntry, openRecommendedPractice, message, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
-      recognition, draft, secretCode, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
-      demoStudentNo, fillTeacher, fillStudent,
+    onUnmounted(()=>{livePoller.stop();overviewController?.abort();window.clearTimeout(messageTimer);window.clearInterval(countdownTimer);document.removeEventListener('visibilitychange',refreshVisible)})
+    return { user, practiceEntry, openRecommendedPractice, message, messageTone, readiness, courses, people, courseId, members, membersTotal, tasks, leaves, records, warnings, notifications, analysis,
+      legacyOpen,assessmentTab,assessmentVisited,chooseAssessment,assistantEntry,askFromLab,recognition, draft, secretCode, secretCodeTask, auth, authMode, courseForm, memberNo, taskForm, check, analysisFilter, login, register,
+      demoStudentNo, fillTeacher, fillStudent, authBusy, analyticsOpen,
       seatData, seatDetail, loadSeats, seatList, seatStats, seatColumns, seatText, seatRows, seatClasses, mySeat,
       seatOpen, seatDrop, toggleSeats,
       courseBusy, jump, enterCourse,
       seatSwap, mySwap, swapLeft, swapText, seatCellTitle, sitHere, answerSwap, cancelSwap, loadSwaps, pollIncoming,
-      classColor, seatRosters, sourceText, seatLabel, seatSlot, room, roomForm, applyPreset, saveRoom, autoSeat, unseat,
+      classColor, seatRosters, sourceText, seatLabel, seatSlot, room, roomForm, applyPreset, saveRoom, autoSeat, clearSeats, unseat,
+      memberQuery, membersShown, filteredMembers, visibleMembers, membersActive,
+      recordTask, recordStatus, recordStatuses, recordQuery, recordsShown,
+      filteredRecords, visibleRecords, memberText, taskText,
       logout, selectCourse, createCourse, promote, deactivate, transfer, addMember, removeMember, createTask, rotate, close, checkIn,
-      leave, review, revokeLeave, resubmit, correct, markRead, analyze, warn, handle, upload, confirm, tab, tabs, attendedOf, totalOf, rateOf, myStatusOf, shortTime, coverOf, account, accountSaving, saveName, savePassword, resubmitTarget, resubmitReason, beginResubmit, cancelResubmit, correctTarget, correctStatus, correctReason, beginCorrect, cancelCorrect,
+      leave, review, revokeLeave, resubmit, correct, markRead, analyze, warn, handle, upload, confirm, assistantAction, tab, tabs, attendedOf, totalOf, rateOf, myStatusOf, shortTime, coverOf, account, accountSaving, saveName, savePassword, resubmitTarget, resubmitReason, beginResubmit, cancelResubmit, correctTarget, correctStatus, correctReason, beginCorrect, cancelCorrect,
       taskPattern, captureTaskPattern, useZPattern, clearTaskPattern,
       checkInSheet, openCheckIn, checkInFromSheet, checkInByGesture,
       checkedIn, isCheckedIn, checkInNotice, checkInToast }
@@ -1026,7 +1236,7 @@ createApp({
   template: `
     <main :class="['page', user ? '' : 'page-auth']">
       <header v-if="user" class="hero compact"><p class="eyebrow">{{ user.student_no }} · 计算机组成原理</p>
-        <h1>中央处理器课程学习系统</h1><p role="status" aria-live="polite">{{ message }}</p>
+        <h1>中央处理器课程学习系统</h1><p role="status" aria-live="polite" :class="{ error: messageTone === 'error' }">{{ message }}</p>
         <button type="button" @click="logout">退出</button></header>
       <section v-if="!user" class="auth">
         <aside class="auth-side">
@@ -1042,28 +1252,28 @@ createApp({
         </aside>
         <section class="auth-card">
         <div class="auth-tabs" role="tablist" aria-label="登录或注册">
-        <button type="button" role="tab" :aria-selected="authMode === 'login'" :class="{ active: authMode === 'login' }"
+        <button type="button" role="tab" :disabled="authBusy" :aria-selected="authMode === 'login'" :class="{ active: authMode === 'login' }"
           @click="authMode = 'login'">登录</button>
-        <button type="button" role="tab" :aria-selected="authMode === 'register'" :class="{ active: authMode === 'register' }"
+        <button type="button" role="tab" :disabled="authBusy" :aria-selected="authMode === 'register'" :class="{ active: authMode === 'register' }"
           @click="authMode = 'register'">注册</button>
         </div>
         <h2>{{ authMode === 'login' ? '欢迎回来' : '创建学生账号' }}</h2>
         <p class="auth-sub">{{ authMode === 'login' ? '用学号登录，初始密码与学号相同。' : '填学号和姓名即可，默认密码就是学号。' }}</p>
         <form class="auth-form" @submit.prevent="authMode === 'login' ? login() : register()">
         <label class="auth-field"><span>学号</span>
-          <input id="username" v-model.trim="auth.student_no" maxlength="20" autocomplete="username" placeholder="例如 24201718" required></label>
+          <input id="username" name="student_no" v-model.trim="auth.student_no" maxlength="20" autocomplete="username" placeholder="例如 24201718" required></label>
         <label v-if="authMode === 'register'" class="auth-field"><span>姓名</span>
-          <input v-model.trim="auth.name" maxlength="50" autocomplete="name" placeholder="与名单一致" required></label>
+          <input name="name" v-model.trim="auth.name" maxlength="50" autocomplete="name" placeholder="与名单一致" required></label>
         <label v-if="authMode === 'login'" class="auth-field"><span>密码</span>
-          <input id="password" v-model="auth.password" type="password" placeholder="与学号相同"
+          <input id="password" name="password" v-model="auth.password" type="password" placeholder="与学号相同"
             autocomplete="current-password" required></label>
-        <button id="login" class="auth-submit" type="submit">{{ authMode === 'login' ? '登 录' : '注册并登录' }}</button>
+        <button id="login" class="auth-submit" type="submit" :disabled="authBusy" :aria-busy="authBusy">{{ authBusy ? '请稍候…' : authMode === 'login' ? '登 录' : '注册并登录' }}</button>
         </form>
-        <p class="auth-msg" role="status" aria-live="polite">{{ message }}</p>
+        <p class="auth-msg" :class="messageTone" role="status" aria-live="polite">{{ message }}</p>
         <div v-if="authMode === 'login'" class="auth-demo">
         <p class="auth-demo-title">演示账号</p>
         <label class="auth-demo-input"><span>学生学号</span>
-          <input id="student-no" v-model.trim="demoStudentNo" maxlength="20" placeholder="24200000"></label>
+          <input id="student-no" name="demo_student_no" v-model.trim="demoStudentNo" maxlength="20" placeholder="24200000"></label>
         <div class="auth-demo-row">
         <button id="auto-fill-teacher" type="button" @click="fillTeacher">填入教师 teacher</button>
         <button id="auto-fill-student" type="button" @click="fillStudent">填入学生 {{ demoStudentNo || '24200000' }}</button>
@@ -1106,13 +1316,13 @@ createApp({
         </span>
         </button>
         </div>
-        <div v-if="readiness && !readiness.data_ready" class="bootstrap-hint" role="status">
-          <strong>后台业务数据未初始化（登录本身已成功）</strong>
+        <details v-if="readiness && !readiness.data_ready" class="bootstrap-hint" role="status">
+          <summary>部分课程数据尚未初始化（不影响登录与电路模拟）</summary>
           <p>当前缺少：{{ readiness.missing.join(' / ') }}。资源、实验、评测与统计模块需要这些数据才有内容；
             「实验与演示 → 电路实验台」的电路模拟与验算不依赖业务数据，仍可正常使用。</p>
           <p class="bootstrap-cmd">初始化示例：<code>python scripts/seed_teacher_course.py</code>、
             <code>python scripts/seed_demo_roster.py</code>，随后由教师创建实验与测试集。</p>
-        </div>
+        </details>
         <p v-if="!courses.length">课程列表为空：请由管理员或教师创建课程，或运行上面的初始化脚本后刷新。</p>
         <template v-if="courseId">
         <div class="course-summary">
@@ -1124,7 +1334,7 @@ createApp({
         <span>考勤任务</span><strong>{{ courseBusy ? '…' : tasks.length }}</strong>
         </button>
         <button type="button" class="sum-tile" title="查看考勤与学情" @click="jump('stats')">
-        <span>待批请假</span><strong>{{ courseBusy ? '…' : leaves.filter(item => item.status === 'pending').length }}</strong>
+        <span>{{ user.role === 'teacher' ? '待批请假' : '我的请假' }}</span><strong>{{ courseBusy ? '…' : leaves.filter(item => item.status === 'pending').length }}</strong>
         </button>
         <button type="button" class="sum-tile" title="跳到通知列表" @click="jump('course', 'notices')">
         <span>未读通知</span><strong>{{ notifications.filter(item => !item.read_at).length }}</strong>
@@ -1141,13 +1351,13 @@ createApp({
         </section>
         <section v-if="user.role === 'admin'" class="card"><h2>课程与账号管理</h2>
         <form class="inline-form" @submit.prevent="createCourse">
-        <label>课程名称 <input v-model.trim="courseForm.title" required></label>
+        <label>课程名称 <input name="course_title" v-model.trim="courseForm.title" required></label>
         <label>负责教师 <select v-model="courseForm.teacher_id" required><option value="">请选择</option>
         <option v-for="person in people.filter(p => p.role === 'teacher' && p.active)" :key="person.id" :value="person.id">{{ person.name }} · {{ person.student_no }}</option>
         </select></label><button>创建课程</button></form>
         <form v-if="courseId" class="inline-form" @submit.prevent="transfer">
         <p>当前选中课程 #{{ courseId }}。选择上方教师后可移交负责人。</p>
-        <label><input v-model="courseForm.retain_previous_teacher" type="checkbox"> 保留原教师课程成员身份</label>
+        <label><input name="retain_previous_teacher" v-model="courseForm.retain_previous_teacher" type="checkbox"> 保留原教师课程成员身份</label>
         <button>移交负责人</button></form>
         <ul class="rows"><li v-for="person in people" :key="person.id">{{ person.name }} · {{ person.student_no }} · {{ person.role }}
         <button v-if="person.role === 'student'" type="button" class="secondary" @click="promote(person)">设为教师</button>
@@ -1159,14 +1369,14 @@ createApp({
         <div class="account-grid">
         <form class="account-form" @submit.prevent="saveName">
         <h3>修改姓名</h3>
-        <label>姓名 <input v-model.trim="account.name" maxlength="50" required></label>
+        <label>姓名 <input name="name" v-model.trim="account.name" maxlength="50" autocomplete="name" required></label>
         <div class="actions"><button type="submit" :disabled="accountSaving">保存姓名</button></div>
         </form>
         <form class="account-form" @submit.prevent="savePassword">
         <h3>修改密码</h3>
-        <label>当前密码 <input v-model="account.old_password" type="password" autocomplete="current-password" required></label>
-        <label>新密码 <input v-model="account.new_password" type="password" minlength="12" autocomplete="new-password" required></label>
-        <label>确认新密码 <input v-model="account.confirm" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>当前密码 <input name="old_password" v-model="account.old_password" type="password" autocomplete="current-password" required></label>
+        <label>新密码 <input name="new_password" v-model="account.new_password" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>确认新密码 <input name="confirm_password" v-model="account.confirm" type="password" minlength="12" autocomplete="new-password" required></label>
         <div class="actions"><button type="submit" :disabled="accountSaving">修改密码</button></div>
         </form>
         </div></section>
@@ -1181,15 +1391,27 @@ createApp({
         </template>
 
         <template v-if="tab === 'exam' && user.role !== 'admin'">
+        <div class="assessment-hub"><header class="assessment-banner"><div><p>ASSESSMENT CENTER</p><h2>学习测评</h2><span>从知识练习到整卷作答，让每一次复盘都有依据。</span></div><ol><li><b>01</b>备考练习</li><li><b>02</b>完成测评</li><li><b>03</b>错题巩固</li></ol></header>
+        <nav class="assessment-tabs" aria-label="测评功能"><button v-for="item in [{id:'papers',title:'试卷与考试'},{id:'practice',title:'练习与错题'},{id:'questions',title:'课程题库'},{id:'history',title:'答卷记录'},{id:'recommendation',title:'学习推荐'}].filter(item=>user.role==='student'||!['practice','recommendation'].includes(item.id))" :key="item.id" type="button" :aria-pressed="assessmentTab===item.id" @click="chooseAssessment(item.id)">{{item.title}}</button></nav>
+        <div v-if="assessmentVisited.includes('questions')" v-show="assessmentTab==='questions'" class="assessment-panel">
         <QuestionBankView v-if="user.role !== 'admin'" :key="user.id + ':' + user.role" :user="user" />
+        </div><div v-if="assessmentVisited.includes('papers')" v-show="assessmentTab==='papers'" class="assessment-panel">
         <PaperView v-if="user.role !== 'admin'" :key="'papers:' + user.id + ':' + user.role" :user="user" />
         <PaperView v-if="user.role !== 'admin'" :key="'quizzes:' + user.id + ':' + user.role" :user="user" quiz-only />
+        </div><div v-if="assessmentVisited.includes('history')" v-show="assessmentTab==='history'" class="assessment-panel">
         <AttemptView v-if="user.role !== 'admin'" :key="'attempts:' + user.id + ':' + user.role" :user="user" />
+        </div><div v-if="assessmentVisited.includes('recommendation')" v-show="assessmentTab==='recommendation'" class="assessment-panel">
         <RecommendationView v-if="user.role === 'student'" :key="'recommendation:' + user.id + ':' + user.role" :user="user" @practice="openRecommendedPractice" />
+        </div><div v-if="assessmentVisited.includes('practice')" v-show="assessmentTab==='practice'" class="assessment-panel">
         <PracticeView v-if="user.role === 'student'" :key="'practice:' + user.id + ':' + user.role" :user="user" :entry="practiceEntry" />
+        </div>
+        </div>
         </template>
 
         <template v-if="tab === 'lab' && user.role !== 'admin'">
+        <DigitalLabView :key="'digital-lab:' + user.id" :user="user" :course-id="courseId||0" @ask="askFromLab" />
+        <details class="lab-legacy" :open="legacyOpen" @toggle="legacyOpen=$event.target.open"><summary>课堂同步、课程实验、在线评测与评分、图片识别、实验箱连线</summary>
+        <template v-if="legacyOpen">
         <CircuitLabView :key="'circuit-lab:' + user.id" :user="user" />
         <AluView :key="'alu:' + user.id" :user="user" />
         <DemoView v-if="user.role !== 'admin'" :key="'demo:' + user.id + ':' + user.role" :user="user" />
@@ -1198,6 +1420,13 @@ createApp({
         <RecognitionView :key="'recog:' + user.id" :user="user" />
         <WiringView v-if="user.role !== 'admin'" :key="'wiring:' + user.id + ':' + user.role" :user="user" />
         </template>
+        </details>
+        </template>
+
+        <template v-if="tab === 'assistant' && user.role !== 'admin'">
+        <AssistantView :key="'assistant:' + user.id + ':' + user.role + ':' + (courseId || 0)"
+        :user="user" :course-id="courseId" :entry="assistantEntry" @action="assistantAction" @entry-consumed="assistantEntry=null" />
+        </template>
 
         <template v-if="tab === 'stats' && user.role !== 'admin' && courseId">
         <template v-if="courseId && user.role !== 'admin'">
@@ -1205,12 +1434,13 @@ createApp({
         <div class="att-summary">
         <div class="sum-tile"><span>考勤任务</span><strong>{{ tasks.length }}</strong></div>
         <div class="sum-tile"><span>进行中</span><strong>{{ tasks.filter(item => item.status === 'open').length }}</strong></div>
-        <div class="sum-tile"><span>待批请假</span><strong>{{ leaves.filter(item => item.status === 'pending').length }}</strong></div>
+        <div class="sum-tile"><span>{{ user.role === 'teacher' ? '待批请假' : '我的请假' }}</span><strong>{{ leaves.filter(item => item.status === 'pending').length }}</strong></div>
         <div class="sum-tile"><span>考勤记录</span><strong>{{ records.length }}</strong></div>
         </div>
 
+        <details class="attendance-viz" open><summary>考勤与签到数据看板</summary><AttendanceCharts :records="records" :tasks="tasks" :personal="user.role==='student'" /></details>
+
         <p v-if="user.role === 'teacher'" class="att-meta">访问日志：<a href="/api/v1/logs/access.csv" target="_blank" rel="noopener">导出 CSV</a>　<a href="/api/v1/logs/audit.csv" target="_blank" rel="noopener">关键操作审计 CSV</a>　<a href="/api/v1/logs/access" target="_blank" rel="noopener">JSON</a></p>
-        <p v-if="secretCode" class="att-code">本次签到码 <strong>{{ secretCode }}</strong><small>刷新后不可找回，可轮换</small></p>
 
         <ul class="att-tasks">
         <li v-for="item in tasks" :key="item.id" :class="['att-task', item.status]">
@@ -1218,6 +1448,8 @@ createApp({
         <strong>{{ item.title }}</strong>
         <span :class="['att-badge', item.status]">{{ item.status === 'open' ? '进行中' : '已结算' }}</span>
         <span v-if="item.has_gesture" class="att-badge gesture">手势签到</span>
+        <span v-if="secretCode && secretCodeTask === item.id" class="att-code-inline"
+          title="明文只显示这一次，刷新后不可找回；点「轮换码」可换一个">签到码 <b>{{ secretCode }}</b></span>
         <span class="att-time">截止 {{ shortTime(item.end_at) }}</span>
         </div>
         <p v-if="checkInNotice && checkInNotice.taskId === item.id" class="checkin-notice" role="status">
@@ -1259,9 +1491,10 @@ createApp({
           v-if="seatData.grid.rows > seatData.classroom.rows || seatData.grid.cols > seatData.classroom.cols"><b class="seatmap-warn">这张任务的座位快照还是 {{ seatData.grid.rows }} 排 × {{ seatData.grid.cols }} 座，图上已按快照撑开</b></template></span>
         <span>已选座 {{ seatList.length }}　未选座 {{ seatData.unseated || 0 }}　已到 {{ seatStats.present + seatStats.late }}　迟到 {{ seatStats.late }}　请假 {{ seatStats.leave }}　缺勤 {{ seatStats.absent }}　未签到 {{ seatStats.pending }}</span>
         </div>
+        <MetricChart v-if="seatData" title="当前课堂已选座学生状态" kind="donut" :note="'仅统计已选座学生；未选座 '+(seatData.unseated||0)+' 人不并入未签到。'" :data="Object.entries(seatStats).map(([status,value])=>({label:seatText(status),value}))" />
         <p v-if="mySeat" class="seatmap-mine"><b>我坐这里</b>座位 {{ seatLabel(mySeat) }}　{{ mySeat.student_no }} {{ mySeat.name }}　{{ mySeat.class_name }}　状态：{{ seatText(mySeat.status) }}
         <button v-if="!checkedIn" type="button" class="secondary" @click="openCheckIn(seatData.task)">签到</button></p>
-        <p v-else-if="user.role === 'student'" class="seatmap-mine empty"><b>我还没选座</b>教室现在是空的，点下面任意空位就能坐这里。</p>
+        <p v-else-if="user.role === 'student'" class="seatmap-mine empty"><b>我还没选座</b>{{ seatList.length ? '点下面任意空位就能坐这里。' : '教室现在是空的，点下面任意空位就能坐这里。' }}</p>
         <p v-if="mySwap" class="swap-strip"><b>换位申请中</b>申请和 {{ mySwap.target_name }} 换座，等对方答复，剩余 <i>{{ swapLeft(mySwap) }}</i>
         <button type="button" class="secondary" @click="cancelSwap(mySwap)">撤回</button></p>
         <p v-if="user.role === 'student' && seatData" class="att-meta">点空位就坐下，坐下会顺手弹出签到面板（填签到码或画手势看老师这次课开的是哪种）；签到成功后不再弹面板，之后换座位直接点空位就行；点同学的格子是发换位申请，对方 {{ seatSwap.ttl }} 分钟内答复。</p>
@@ -1347,6 +1580,8 @@ createApp({
         </ul>
         <p v-if="!tasks.length">还没有考勤任务。</p>
 
+        <PollPanel v-if="user.role !== 'admin'" :user="user" :course-id="courseId" :tasks="tasks" />
+
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>教室设置（{{ room ? room.name + ' · ' + roomForm.rows + ' 排 × ' + roomForm.cols + ' 座' : '加载中' }}）</summary>
         <div v-if="room" class="room-presets">
@@ -1354,25 +1589,27 @@ createApp({
           @click="applyPreset(preset)">{{ preset.label }} · {{ preset.rows }} 排 × {{ preset.cols }} 座</button>
         </div>
         <form v-if="room" class="inline-form" @submit.prevent="saveRoom">
-        <label>教室名称 <input v-model.trim="roomForm.name" maxlength="40" required></label>
-        <label>排数 <input v-model.number="roomForm.rows" type="number" min="1" :max="room.limits.rows" required></label>
-        <label>每排座位 <input v-model.number="roomForm.cols" type="number" min="1" :max="room.limits.cols" required></label>
-        <label>过道间隔 <input v-model.number="roomForm.aisle_every" type="number" min="0" :max="room.limits.aisle_every"></label>
+        <label>教室名称 <input name="room_name" v-model.trim="roomForm.name" maxlength="40" required></label>
+        <label>排数 <input name="room_rows" v-model.number="roomForm.rows" type="number" min="1" :max="room.limits.rows" required></label>
+        <label>每排座位 <input name="room_cols" v-model.number="roomForm.cols" type="number" min="1" :max="room.limits.cols" required></label>
+        <label>过道间隔 <input name="room_aisle_every" v-model.number="roomForm.aisle_every" type="number" min="0" :max="room.limits.aisle_every"></label>
         <button>保存教室</button></form>
         <p v-if="room" class="att-meta">容量 {{ room.capacity }} 座　学生 {{ room.students }} 人　已排座 {{ room.seated }} 人　未排 {{ room.unseated }} 人</p>
         <div v-if="room" class="att-actions">
         <button type="button" @click="autoSeat">一键按班排座</button>
-        <span class="att-meta">按班级顺序整排起排，四个班各占一段连续排；教室不够时会直接报错而不是硬塞。</span>
+        <button type="button" class="secondary" @click="clearSeats">清空座位（空教室）</button>
+        <span class="att-meta">按班级顺序整排起排，四个班各占一段连续排；教室不够时会直接报错而不是硬塞。
+        清空后学生打开座位图自己点空位入座，再签到。</span>
         </div>
         </details>
 
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>发布考勤任务</summary>
         <form class="inline-form" @submit.prevent="createTask">
-        <label>任务 <input v-model.trim="taskForm.title" required></label>
-        <label>开始 <input v-model="taskForm.start_at" type="datetime-local" required></label>
-        <label>迟到起点 <input v-model="taskForm.late_at" type="datetime-local" required></label>
-        <label>结束 <input v-model="taskForm.end_at" type="datetime-local" required></label><button>创建</button></form>
+        <label>任务 <input name="task_title" v-model.trim="taskForm.title" required></label>
+        <label>开始 <input name="task_start_at" v-model="taskForm.start_at" type="datetime-local" required></label>
+        <label>迟到起点 <input name="task_late_at" v-model="taskForm.late_at" type="datetime-local" required></label>
+        <label>结束 <input name="task_end_at" v-model="taskForm.end_at" type="datetime-local" required></label><button>创建</button></form>
         <div class="task-pattern">
         <p class="task-pattern-head">手势签到口令
         <b :class="taskPattern.pattern ? 'set' : 'unset'">{{ taskPattern.pattern ? '已设置，随任务一起发布' : '未设置，这次课只用签到码' }}</b></p>
@@ -1399,7 +1636,7 @@ createApp({
         <button v-if="user.role === 'student' && item.status === 'rejected'" type="button" class="secondary" @click="beginResubmit(item.id)">修改重提</button>
         </span>
         <span v-if="resubmitTarget === item.id" class="resubmit-box">
-        <input v-model.trim="resubmitReason" maxlength="500" placeholder="重新填写请假理由（必填）" aria-label="请假理由">
+        <input name="resubmit_reason" v-model.trim="resubmitReason" maxlength="500" placeholder="重新填写请假理由（必填）" aria-label="请假理由">
         <button type="button" @click="resubmit(item.id)">提交</button>
         <button type="button" class="secondary" @click="cancelResubmit">取消</button>
         </span>
@@ -1410,30 +1647,77 @@ createApp({
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>课程成员（{{ membersTotal }}）与加入</summary>
         <form class="inline-form" @submit.prevent="addMember">
-        <label>学生完整学号 <input v-model.trim="memberNo" required></label><button>加入课程</button></form>
-        <ul class="rows"><li v-for="member in members" :key="member.user_id">
-        {{ member.name }} · {{ member.student_no }}<template v-if="member.class_name"> · {{ member.class_name }}</template> · {{ member.member_role }} · {{ member.active ? '在课' : '已移出' }}
-        <button v-if="member.member_role === 'student' && member.active" type="button" class="secondary"
-        @click="removeMember(member.user_id)">移出课程</button></li></ul>
+        <label>学生完整学号 <input name="member_student_no" v-model.trim="memberNo" required></label><button>加入课程</button></form>
+        <div class="bulk-tools">
+        <input name="member_query" v-model.trim="memberQuery" type="search" placeholder="按姓名 / 学号 / 班级筛选" aria-label="筛选课程成员">
+        <span class="bulk-count">在课 {{ membersActive }} · 已移出 {{ members.length - membersActive }}
+        · 筛出 {{ filteredMembers.length }}</span>
+        </div>
+        <div v-if="filteredMembers.length" class="bulk">
+        <table>
+        <thead><tr><th>姓名</th><th>学号</th><th>班级</th><th>角色</th><th>状态</th><th></th></tr></thead>
+        <tbody><tr v-for="member in visibleMembers" :key="member.user_id">
+        <td>{{ member.name }}</td><td>{{ member.student_no }}</td>
+        <td>{{ member.class_name || '—' }}</td><td>{{ member.member_role }}</td>
+        <td>{{ member.active ? '在课' : '已移出' }}</td>
+        <td><button v-if="member.member_role === 'student' && member.active" type="button" class="secondary"
+        @click="removeMember(member.user_id)">移出课程</button></td></tr></tbody>
+        </table>
+        </div>
+        <p v-else class="att-meta">没有匹配的成员。</p>
+        <div v-if="visibleMembers.length < filteredMembers.length" class="bulk-more">
+        <button type="button" class="secondary" @click="membersShown += 100">
+        再显示 100 人（{{ visibleMembers.length }}/{{ filteredMembers.length }}）</button>
+        </div>
         </details>
 
         <details v-if="user.role === 'teacher'" class="att-panel">
         <summary>有效考勤明细（{{ records.length }} 条）</summary>
-        <ul class="rows"><li v-for="item in records" :key="item.id">任务 #{{ item.task_id }} · 学生 #{{ item.student_id }} · {{ item.status }}
-        <button type="button" class="secondary" @click="beginCorrect(item.id, item.status)">更正</button>
-        <span v-if="correctTarget === item.id" class="resubmit-box">
+        <div class="bulk-tools">
+        <label>任务 <select v-model="recordTask" aria-label="按任务筛选">
+        <option value="all">全部任务</option>
+        <option v-for="task in tasks" :key="task.id" :value="String(task.id)">{{ task.title }}</option>
+        </select></label>
+        <label>状态 <select v-model="recordStatus" aria-label="按状态筛选">
+        <option value="all">全部状态</option>
+        <option v-for="option in recordStatuses" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </select></label>
+        <input name="record_query" v-model.trim="recordQuery" type="search" placeholder="按姓名 / 学号筛选" aria-label="筛选考勤明细">
+        <span class="bulk-count">筛出 {{ filteredRecords.length }} 条</span>
+        </div>
+        <div v-if="filteredRecords.length" class="bulk">
+        <table>
+        <thead><tr><th>签到时间</th><th>任务</th><th>学生</th><th>状态</th><th></th></tr></thead>
+        <tbody><tr v-for="item in visibleRecords" :key="item.id">
+        <td>{{ item.checked_at ? shortTime(item.checked_at) : '—' }}</td>
+        <td>{{ taskText(item.task_id) }}</td>
+        <td>{{ memberText(item.student_id) }}</td>
+        <td>{{ seatText(item.status) }}</td>
+        <td><button type="button" class="secondary" @click="beginCorrect(item.id, item.status)">更正</button>
+        <div v-if="correctTarget === item.id" class="bulk-correct">
         <select v-model="correctStatus" aria-label="更正后的状态">
         <option value="present">出勤</option><option value="late">迟到</option>
         <option value="leave">请假</option><option value="absent">缺勤</option></select>
-        <input v-model.trim="correctReason" maxlength="500" placeholder="更正理由（必填，会通知学生）" aria-label="更正理由">
+        <input name="correct_reason" v-model.trim="correctReason" maxlength="500" placeholder="更正理由（必填，会通知学生）" aria-label="更正理由">
         <button type="button" @click="correct(item)">提交更正</button>
         <button type="button" class="secondary" @click="cancelCorrect">取消</button>
-        </span></li></ul>
+        </div></td></tr></tbody>
+        </table>
+        </div>
+        <p v-else class="att-meta">没有符合条件的考勤记录。</p>
+        <div v-if="visibleRecords.length < filteredRecords.length" class="bulk-more">
+        <button type="button" class="secondary" @click="recordsShown += 100">
+        再显示 100 条（{{ visibleRecords.length }}/{{ filteredRecords.length }}）</button>
+        </div>
         </details>
         </section>
-        <AnalyticsView v-if="user.role !== 'admin'" :key="'analytics:' + user.id + ':' + user.role" :user="user" />
-        <WarningView v-if="user.role === 'teacher'" :key="'warning:' + user.id" :user="user" />
-        <WiringStatsView v-if="user.role === 'teacher'" :key="'wiring-stats:' + user.id" :user="user" />
+        <details class="lab-legacy" :open="analyticsOpen" @toggle="analyticsOpen=$event.target.open">
+        <summary>{{user.role==='teacher'?'查看学情统计、预警与连线分析':'查看我的学习统计'}}</summary>
+        <template v-if="analyticsOpen">
+          <AnalyticsView :key="'analytics:' + user.id + ':' + user.role" :user="user" />
+          <WarningView v-if="user.role === 'teacher'" :key="'warning:' + user.id" :user="user" />
+          <WiringStatsView v-if="user.role === 'teacher'" :key="'wiring-stats:' + user.id" :user="user" />
+        </template></details>
         </template>
       </template>
       </template>
@@ -1469,7 +1753,7 @@ createApp({
         <p v-if="checkInSheet.error" class="checkin-error" role="alert">{{ checkInSheet.error }}</p>
         <form v-if="checkInSheet.mode === 'code'" class="checkin-form" @submit.prevent="checkInFromSheet">
         <label>6 位签到码
-        <input v-model.trim="checkInSheet.code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required></label>
+        <input name="checkin_code" v-model.trim="checkInSheet.code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required></label>
         <button>签到</button></form>
         <div v-else class="checkin-gesture">
         <p class="pad-step">照着老师课上画的图案划一遍，松手即签到</p>
@@ -1478,13 +1762,17 @@ createApp({
         <details class="checkin-leave">
         <summary>今天来不了？申请请假</summary>
         <form class="inline-form" @submit.prevent="leave">
-        <input v-model.trim="check.reason" maxlength="500" placeholder="请假理由（必填）" aria-label="请假理由" required>
+        <input name="leave_reason" v-model.trim="check.reason" maxlength="500" placeholder="请假理由（必填）" aria-label="请假理由" required>
         <button class="secondary">提交请假</button></form>
         </details>
         <div class="checkin-actions">
         <button type="button" class="secondary" @click="checkInSheet.open = false">关闭</button></div>
         </div>
       </div>
+
+      <!-- 投票浮层挂在整个页面根上，学生在哪个页签都能被弹到（换门课就重挂，避免带着上一门课的「稍后」） -->
+      <PollModal v-if="user && user.role === 'student'" :key="'poll:' + user.id + ':' + (courseId || 0)"
+        :course-id="courseId" />
 
       <div v-if="checkInToast" class="checkin-toast" role="status">{{ checkInToast }}</div>
     </main>`,

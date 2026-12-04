@@ -1,0 +1,473 @@
+{
+  "students": 150,
+  "machine": {
+    "os": "Windows-11-10.0.26100-SP0",
+    "python": "3.14.0",
+    "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "logical_cpus": 32,
+    "web_threads": 8,
+    "journal_mode": "wal",
+    "installed_ram_gib": 32.0
+  },
+  "recorded_at_utc": "2026-12-02T16:26:36.528Z",
+  "transport": "one independent HTTP/1.1 keep-alive connection per student, reused across phases",
+  "instrumentation": "all SQLite connections with trace callbacks",
+  "dataset": {
+    "published_knowledge": 60,
+    "questions": 20,
+    "practice_attempts": 3000,
+    "attendance_tasks": 3,
+    "attendance_records": 450
+  },
+  "sql_profile": {
+    "access_log_buffer": {
+      "dropped": 0,
+      "flush_failures": 0,
+      "pending": 149
+    },
+    "background_sql_by_verb": {
+      "BEGIN": 8,
+      "COMMIT": 8,
+      "INSERT": 200,
+      "PRAGMA": 15,
+      "UPDATE": 18
+    },
+    "paths": {
+      "/": {
+        "requests": 150,
+        "sql_max": 0,
+        "sql_total": 0
+      },
+      "/api/v1/auth/login": {
+        "requests": 150,
+        "sql_max": 221,
+        "sql_total": 3052
+      },
+      "/api/v1/auth/session": {
+        "requests": 450,
+        "sql_max": 208,
+        "sql_total": 2602
+      },
+      "/api/v1/circuit-projects": {
+        "requests": 450,
+        "sql_max": 207,
+        "sql_total": 4159
+      },
+      "/api/v1/courses": {
+        "requests": 300,
+        "sql_max": 208,
+        "sql_total": 2204
+      },
+      "/api/v1/courses/1/assistant/ask": {
+        "requests": 600,
+        "sql_max": 214,
+        "sql_total": 6306
+      },
+      "/api/v1/courses/1/attendance-records": {
+        "requests": 150,
+        "sql_max": 211,
+        "sql_total": 1552
+      },
+      "/api/v1/courses/1/attendance-tasks": {
+        "requests": 150,
+        "sql_max": 211,
+        "sql_total": 1552
+      },
+      "/api/v1/courses/1/leave-requests": {
+        "requests": 150,
+        "sql_max": 9,
+        "sql_total": 1350
+      },
+      "/api/v1/courses/1/polls": {
+        "requests": 450,
+        "sql_max": 211,
+        "sql_total": 4656
+      },
+      "/api/v1/courses/1/seat-swaps": {
+        "requests": 150,
+        "sql_max": 217,
+        "sql_total": 2456
+      },
+      "/api/v1/health": {
+        "requests": 1,
+        "sql_max": 7,
+        "sql_total": 7
+      },
+      "/api/v1/notifications": {
+        "requests": 300,
+        "sql_max": 208,
+        "sql_total": 2204
+      },
+      "/api/v1/seat-swaps/incoming": {
+        "requests": 450,
+        "sql_max": 9,
+        "sql_total": 2703
+      },
+      "/assets/index-BgfNF5wG.js": {
+        "requests": 150,
+        "sql_max": 0,
+        "sql_total": 0
+      },
+      "/assets/index-DWnm-dPC.css": {
+        "requests": 150,
+        "sql_max": 0,
+        "sql_total": 0
+      }
+    }
+  },
+  "sqlite_contention": {
+    "http_db_busy": 0,
+    "heartbeat_skipped": 0,
+    "access_flush_failures": 0
+  },
+  "phases": [
+    {
+      "phase": "initial_static_download",
+      "requests": 450,
+      "failures": 0,
+      "codes": {
+        "200": 450
+      },
+      "p50_ms": 248.09,
+      "p95_ms": 426.64,
+      "p99_ms": 511.68,
+      "max_ms": 626.63,
+      "mean_ms": 256.48,
+      "elapsed_seconds": 0.87,
+      "errors": [],
+      "paths": {
+        "/": {
+          "count": 150,
+          "p95_ms": 442.31
+        },
+        "/assets/index-BgfNF5wG.js": {
+          "count": 150,
+          "p95_ms": 270.36
+        },
+        "/assets/index-DWnm-dPC.css": {
+          "count": 150,
+          "p95_ms": 257.56
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "simultaneous_lab_entry",
+      "requests": 600,
+      "failures": 0,
+      "codes": {
+        "200": 600
+      },
+      "p50_ms": 418.0,
+      "p95_ms": 431.6,
+      "p99_ms": 438.02,
+      "max_ms": 460.51,
+      "mean_ms": 368.38,
+      "elapsed_seconds": 1.69,
+      "errors": [],
+      "paths": {
+        "/api/v1/auth/session": {
+          "count": 150,
+          "p95_ms": 401.29
+        },
+        "/api/v1/circuit-projects": {
+          "count": 150,
+          "p95_ms": 426.08
+        },
+        "/api/v1/courses?page_size=100": {
+          "count": 150,
+          "p95_ms": 435.38
+        },
+        "/api/v1/notifications?page_size=100": {
+          "count": 150,
+          "p95_ms": 428.45
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "simultaneous_entry",
+      "requests": 1200,
+      "failures": 0,
+      "codes": {
+        "200": 1200
+      },
+      "p50_ms": 396.26,
+      "p95_ms": 446.66,
+      "p99_ms": 456.15,
+      "max_ms": 923.96,
+      "mean_ms": 382.67,
+      "elapsed_seconds": 3.28,
+      "errors": [],
+      "paths": {
+        "/api/v1/auth/session": {
+          "count": 150,
+          "p95_ms": 385.31
+        },
+        "/api/v1/circuit-projects": {
+          "count": 150,
+          "p95_ms": 388.62
+        },
+        "/api/v1/courses/1/attendance-records?page_size=100": {
+          "count": 150,
+          "p95_ms": 450.94
+        },
+        "/api/v1/courses/1/attendance-tasks?page_size=100": {
+          "count": 150,
+          "p95_ms": 401.09
+        },
+        "/api/v1/courses/1/leave-requests?page_size=100": {
+          "count": 150,
+          "p95_ms": 450.41
+        },
+        "/api/v1/courses/1/seat-swaps": {
+          "count": 150,
+          "p95_ms": 488.91
+        },
+        "/api/v1/courses?page_size=100": {
+          "count": 150,
+          "p95_ms": 413.25
+        },
+        "/api/v1/notifications?page_size=100": {
+          "count": 150,
+          "p95_ms": 427.24
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "knowledge_assistant_cold",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 238.81,
+      "p95_ms": 408.1,
+      "p99_ms": 417.72,
+      "max_ms": 419.8,
+      "mean_ms": 237.54,
+      "elapsed_seconds": 0.44,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/assistant/ask": {
+          "count": 150,
+          "p95_ms": 408.1
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "knowledge_assistant_warm",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 221.75,
+      "p95_ms": 391.02,
+      "p99_ms": 399.08,
+      "max_ms": 403.0,
+      "mean_ms": 223.08,
+      "elapsed_seconds": 0.42,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/assistant/ask": {
+          "count": 150,
+          "p95_ms": 391.02
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "lab_assistant",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 206.07,
+      "p95_ms": 382.61,
+      "p99_ms": 395.53,
+      "max_ms": 396.41,
+      "mean_ms": 207.95,
+      "elapsed_seconds": 0.42,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/assistant/ask": {
+          "count": 150,
+          "p95_ms": 382.61
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "personal_assistant",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 414.4,
+      "p95_ms": 751.97,
+      "p99_ms": 790.3,
+      "max_ms": 796.17,
+      "mean_ms": 420.13,
+      "elapsed_seconds": 0.82,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/assistant/ask": {
+          "count": 150,
+          "p95_ms": 751.97
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "classroom_poll_round_1",
+      "requests": 300,
+      "failures": 0,
+      "codes": {
+        "200": 300
+      },
+      "p50_ms": 391.13,
+      "p95_ms": 464.41,
+      "p99_ms": 470.86,
+      "max_ms": 502.49,
+      "mean_ms": 331.26,
+      "elapsed_seconds": 0.87,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/polls?status=open": {
+          "count": 150,
+          "p95_ms": 467.36
+        },
+        "/api/v1/seat-swaps/incoming": {
+          "count": 150,
+          "p95_ms": 443.28
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "classroom_poll_round_2",
+      "requests": 300,
+      "failures": 0,
+      "codes": {
+        "200": 300
+      },
+      "p50_ms": 385.18,
+      "p95_ms": 408.79,
+      "p99_ms": 414.13,
+      "max_ms": 433.22,
+      "mean_ms": 298.35,
+      "elapsed_seconds": 0.83,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/polls?status=open": {
+          "count": 150,
+          "p95_ms": 410.42
+        },
+        "/api/v1/seat-swaps/incoming": {
+          "count": 150,
+          "p95_ms": 368.47
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "classroom_poll_round_3",
+      "requests": 300,
+      "failures": 0,
+      "codes": {
+        "200": 300
+      },
+      "p50_ms": 405.75,
+      "p95_ms": 424.16,
+      "p99_ms": 430.62,
+      "max_ms": 438.65,
+      "mean_ms": 320.25,
+      "elapsed_seconds": 0.87,
+      "errors": [],
+      "paths": {
+        "/api/v1/courses/1/polls?status=open": {
+          "count": 150,
+          "p95_ms": 425.5
+        },
+        "/api/v1/seat-swaps/incoming": {
+          "count": 150,
+          "p95_ms": 405.99
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "simultaneous_session_heartbeat",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 192.48,
+      "p95_ms": 384.5,
+      "p99_ms": 540.64,
+      "max_ms": 753.25,
+      "mean_ms": 205.25,
+      "elapsed_seconds": 0.78,
+      "errors": [],
+      "paths": {
+        "/api/v1/auth/session": {
+          "count": 150,
+          "p95_ms": 384.5
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "save_circuit",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "201": 150
+      },
+      "p50_ms": 267.18,
+      "p95_ms": 478.59,
+      "p99_ms": 555.49,
+      "max_ms": 606.36,
+      "mean_ms": 264.68,
+      "elapsed_seconds": 0.64,
+      "errors": [],
+      "paths": {
+        "/api/v1/circuit-projects": {
+          "count": 150,
+          "p95_ms": 478.59
+        }
+      },
+      "error_codes": {}
+    },
+    {
+      "phase": "shared_nat_login",
+      "requests": 150,
+      "failures": 0,
+      "codes": {
+        "200": 150
+      },
+      "p50_ms": 933.74,
+      "p95_ms": 1708.23,
+      "p99_ms": 1764.8,
+      "max_ms": 1787.75,
+      "mean_ms": 948.77,
+      "elapsed_seconds": 1.81,
+      "errors": [],
+      "paths": {
+        "/api/v1/auth/login": {
+          "count": 150,
+          "p95_ms": 1708.23
+        }
+      },
+      "error_codes": {}
+    }
+  ],
+  "total_failures": 0,
+  "scope": "real HTTP on local host; synthetic users; initial sessions minted directly, shared NAT login uses actual password hashing; not 150 graphical browsers or classroom acceptance"
+}

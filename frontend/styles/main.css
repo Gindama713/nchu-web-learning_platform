@@ -15,7 +15,8 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.page { width: min(1180px, 100% - 32px); margin: auto; padding: 24px 0 40px; display: grid; gap: 18px; }
+.page { width: min(1180px, 100% - 32px); margin: auto; padding: 24px 0 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.page > * { min-width: 0; }
 .hero { background: var(--brand); color: #EEF1FF; border-radius: 16px; padding: 32px; }
 .hero.compact { padding: 14px 24px; border-radius: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
 .hero.compact h1 { font-size: 1.15rem; font-weight: 500; margin: 0; }
@@ -93,6 +94,12 @@ button.sum-tile:focus-visible { outline: 2px solid var(--primary); outline-offse
 .att-tasks { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 12px; }
 .att-task { border: 1px solid var(--line); border-left: 4px solid #2e7d4f; border-radius: 12px; padding: 12px 14px; background: #fff; display: grid; gap: 8px; }
 .att-task.closed { border-left-color: var(--line); background: var(--surface-2); }
+/* 投票里点「去签到」时，把该去签到的那条任务闪两下，学生知道该看哪儿 */
+.att-task-flash { animation: att-task-flash 0.9s ease-in-out 2; }
+@keyframes att-task-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(63, 78, 168, 0); }
+  50% { box-shadow: 0 0 0 3px rgba(63, 78, 168, .45); }
+}
 .att-task-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .att-task-head strong { color: var(--ink); }
 .att-badge { padding: 2px 10px; border-radius: 16px; font-size: .76rem; font-weight: 500; background: var(--surface-2); color: var(--muted); }
@@ -159,9 +166,12 @@ button.sum-tile:focus-visible { outline: 2px solid var(--primary); outline-offse
   .seat-trigger { transition: none; }
   .seat-trigger .seat-chev { transition: none; }
 }
-.att-code { padding: 12px 16px; border-radius: 12px; background: var(--primary); color: #fff; display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; }
-.att-code strong { font-size: 1.6rem; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
-.att-code small { color: #c8d8ef; font-size: .8rem; }
+/* 签到码贴在它所属的任务头上：小胶囊，深底白字，数字用等宽数字位对齐 */
+.att-code-inline {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: .74rem; white-space: nowrap;
+}
+.att-code-inline b { font-size: .92rem; letter-spacing: .16em; font-variant-numeric: tabular-nums; }
 .att-panel { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; background: var(--surface-2); }
 .att-panel[open] { padding-bottom: 16px; }
 .att-panel summary { cursor: pointer; font-weight: 500; color: var(--primary); padding: 2px 0; list-style-position: inside; }
@@ -169,6 +179,28 @@ button.sum-tile:focus-visible { outline: 2px solid var(--primary); outline-offse
 .att-leaves { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .att-leave { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .att-leave-reason { flex: 1 1 220px; color: var(--ink); }
+
+/* 成员名单 / 考勤明细：几百条不铺开，改成「筛选 + 定高滚动 + 分批显示」 */
+.bulk-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 10px; }
+.bulk-tools label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.bulk-tools input[type="search"] { flex: 1 1 200px; max-width: 280px; }
+.bulk-tools select { max-width: 260px; }
+.bulk-count { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.bulk { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.bulk table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.bulk thead th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 500;
+  padding: 9px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bulk td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.bulk tbody tr:last-child td { border-bottom: 0; }
+.bulk tbody tr:hover { background: var(--surface-2); }
+.bulk td:last-child { white-space: nowrap; }
+.bulk-correct { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bulk-correct input { flex: 1 1 160px; }
+.bulk-more { margin-top: 10px; }
+@media (max-width: 640px) {
+  .bulk { max-height: 320px; }
+  .bulk-tools input[type="search"], .bulk-tools select { max-width: none; width: 100%; }
+}
 
 /* 窄屏：tab 横向滑动，不再折成三行 */
 @media (max-width: 640px) {
@@ -225,7 +257,7 @@ input:hover, select:hover, textarea:hover { border-color: #b9c8dd; }
   grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
 }
 .course-card {
-  display: grid; grid-template-rows: 112px auto; width: 100%; padding: 0;
+  display: grid; grid-template-rows: 104px auto; width: 100%; padding: 0;
   background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   text-align: left; cursor: pointer; font: inherit; color: inherit;
   box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 10px 28px -24px rgb(16 24 40 / 25%);
@@ -244,12 +276,18 @@ input:hover, select:hover, textarea:hover { border-color: #b9c8dd; }
   background: var(--cover, var(--primary));
 }
 .course-initial {
-  font-size: 2.2rem; font-weight: 500; color: #fff; line-height: 1;
+  font-size: 2rem; font-weight: 500; color: #fff; line-height: 1;
+  letter-spacing: .04em; font-variant-numeric: tabular-nums;
 }
 .course-check {
   position: absolute; top: 10px; right: 10px;
   padding: 2px 9px; border-radius: 16px; background: rgb(255 255 255 / 94%);
   color: var(--primary); font-size: .72rem; font-weight: 500;
+}
+.course-no {
+  position: absolute; right: 10px; bottom: 9px;
+  font-size: .72rem; font-weight: 500; color: rgb(255 255 255 / 72%);
+  letter-spacing: .06em; font-variant-numeric: tabular-nums;
 }
 .course-body { display: grid; gap: 3px; padding: 13px 15px 15px; }
 .course-title { font-size: .96rem; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -259,62 +297,6 @@ input:hover, select:hover, textarea:hover { border-color: #b9c8dd; }
   .course-card { grid-template-rows: 88px auto; }
   .course-initial { font-size: 1.7rem; }
 }
-
-/* ===== 课程宫格：封面 + 标题 + 说明，选中态清晰 ===== */
-.course-count { color: var(--muted); font-size: .84rem; margin: 0 0 12px; }
-.course-grid {
-  display: grid; gap: 16px; margin: 0 0 18px;
-  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
-}
-.course-card {
-  display: grid; grid-template-rows: 112px auto; width: 100%; padding: 0;
-  background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
-  text-align: left; cursor: pointer; font: inherit; color: inherit;
-  box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 10px 28px -24px rgb(16 24 40 / 25%);
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-}
-.course-card:hover {
-  transform: translateY(-3px); filter: none; border-color: #c9d9ef;
-  box-shadow: 0 3px 6px rgb(16 24 40 / 6%), 0 18px 36px -22px rgb(16 24 40 / 30%);
-}
-.course-card.active {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgb(63 78 168 / 16%), 0 18px 36px -24px rgb(16 24 40 / 30%);
-}
-.course-cover {
-  position: relative; display: grid; place-items: center;
-  background: var(--cover, var(--primary));
-}
-.course-initial {
-  font-size: 2.2rem; font-weight: 500; color: #fff; line-height: 1;
-}
-.course-check {
-  position: absolute; top: 10px; right: 10px;
-  padding: 2px 9px; border-radius: 16px; background: rgb(255 255 255 / 94%);
-  color: var(--primary); font-size: .72rem; font-weight: 500;
-}
-.course-body { display: grid; gap: 3px; padding: 13px 15px 15px; }
-.course-title { font-size: .96rem; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.course-meta { color: var(--muted); font-size: .79rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 560px) {
-  .course-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .course-card { grid-template-rows: 88px auto; }
-  .course-initial { font-size: 1.7rem; }
-}
-.course-no {
-  position: absolute; right: 10px; bottom: 9px;
-  font-size: .72rem; font-weight: 500; color: rgb(255 255 255 / 72%);
-  letter-spacing: .06em; font-variant-numeric: tabular-nums;
-}
-.course-card { grid-template-rows: 104px auto; }
-.course-no {
-  position: absolute; right: 10px; bottom: 9px;
-  font-size: .72rem; font-weight: 500; color: rgb(255 255 255 / 72%);
-  letter-spacing: .06em; font-variant-numeric: tabular-nums;
-}
-.course-card { grid-template-rows: 104px auto; }
-.course-initial { font-size: 2rem; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.course-initial { font-size: 2rem; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 
 /* 账号设置 */
 .account-hint { color: var(--muted); font-size: .86rem; margin: 0 0 14px; }
@@ -728,7 +710,13 @@ input:hover, select:hover, textarea:hover { border-color: #b9c8dd; }
 
 /* 后台业务数据缺失时的登录引导（避免登录成功却一片空白） */
 .bootstrap-hint { margin: 12px 0; padding: 12px 14px; border-radius: 9px; background: #fff7e4; border: 1px solid #ecd297; border-left: 4px solid #e0a93b; font-size: .84rem; color: #755517; line-height: 1.7; }
+.bootstrap-hint summary { cursor: pointer; font-weight: 600; color: #6b4a0d; }
+.bootstrap-hint summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .bootstrap-hint strong { display: block; margin-bottom: 4px; color: #6b4a0d; }
 .bootstrap-hint p { margin: 4px 0; }
 .bootstrap-hint code { background: rgb(0 0 0 / 7%); padding: 1px 5px; border-radius: 4px; font-size: .8rem; }
 .bootstrap-cmd { opacity: .85; }
+
+/* 成功与失败共用一条 status 文案：失败换成红色，别再混在青色里 */
+.auth-msg.error { color: #b3261e; }
+.hero.compact [role="status"].error { color: #FFB4AB; }

@@ -85,8 +85,10 @@ def login():
     number = login_id(data["student_no"])
     supplied = data["password"] if isinstance(data["password"], str) else ""
     with write():
-        rate_limit(f"login:ip:{request.remote_addr}", 20)
-        rate_limit(f"login:account:{number.lower()}", 5)
+        # Shared classroom NAT must accommodate 150 students; account-specific
+        # throttling below still limits repeated password attempts to 10/minute.
+        rate_limit(f"login:ip:{request.remote_addr}", 200)
+        rate_limit(f"login:account:{number.lower()}", 10)
     user = get_db().execute("SELECT * FROM user WHERE student_no=?", (number,)).fetchone()
     valid = check_password_hash(user["password_hash"] if user else DUMMY_HASH, supplied)
     if not user or not user["active"] or not valid:

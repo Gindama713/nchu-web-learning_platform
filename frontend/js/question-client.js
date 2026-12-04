@@ -17,8 +17,8 @@ export class QuestionClient {
     return content
   }
 
-  async verifySession() {
-    const session = (await this.request('/auth/session')).data
+  async verifySession(options = {}) {
+    const session = (await this.request('/auth/session', options)).data
     if (session.user?.id !== this.userId || !session.csrf_token) {
       throw Object.assign(new Error('登录状态已变化，请重新加载页面。'), { status: 401 })
     }

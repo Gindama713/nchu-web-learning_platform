@@ -5,8 +5,15 @@
 这里补的是每次请求的访问轨迹。
 """
 
+import atexit
 import csv
 import io
+import logging
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from pathlib import Path
 
 from flask import Blueprint, Response, current_app, g, request
 
@@ -19,6 +26,86 @@ bp = Blueprint("logs", __name__)
 # 导出接口自身不记访问日志，否则导出动作会把日志越写越多
 SKIP_PREFIX = ("/api/v1/logs/",)
 
+# 访问日志原来每个请求 INSERT 一次并 commit，等于把只读请求也变成写请求：
+# 每个请求多一次 fsync，并发时这些写事务互相排队，读请求被拖到秒级
+# （实测 6 读 + 2 写下 p95 约 7 秒、5% 请求拿到 503 DB_BUSY）。
+# 改成先攒在内存里，够一批或隔一段时间再一次性落库；课堂全班同时在线时
+# 阈值调到 200 条 / 5 秒，避免日志写和签到/投票抢 SQLite 单写者锁。
+ACCESS_FLUSH_ROWS = 200
+ACCESS_FLUSH_SECONDS = 5.0
+
+INSERT_ACCESS = ("INSERT INTO access_log(user_id,student_no,name,role,method,path,status,ip,"
+                 "duration_ms,at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+
+# ponytail: process-local bounded buffers; use a durable external sink if crash-proof access logs are required.
+MAX_PENDING_ROWS = 10000
+_buffers = {}
+_pending_lock = threading.Lock()
+
+
+def buffer_status():
+    path = str(Path(current_app.config["DATABASE_PATH"]).resolve())
+    with _pending_lock:
+        state = _buffers.get(path, {})
+        return {"pending": len(state.get("rows", [])), "flush_failures": state.get("failures", 0),
+                "dropped": state.get("dropped", 0)}
+
+
+def flush_access(force=False, database=None):
+    """Atomic batch; bounded retries retain failed rows without blocking business writes."""
+    path = str(Path(database or current_app.config["DATABASE_PATH"]).resolve())
+    from backend.operations import in_maintenance
+    if in_maintenance(path):
+        return
+    with _pending_lock:
+        state = _buffers.get(path)
+        if not state or not state["rows"] or state["flushing"]:
+            return
+        if not force and len(state["rows"]) < ACCESS_FLUSH_ROWS and time.monotonic() - state["last"] < ACCESS_FLUSH_SECONDS:
+            return
+        rows, state["rows"] = state["rows"][:ACCESS_FLUSH_ROWS], state["rows"][ACCESS_FLUSH_ROWS:]
+        state["flushing"], state["last"] = True, time.monotonic()
+    try:
+        with closing(sqlite3.connect(Path(path).as_uri() + "?mode=rw", uri=True, timeout=0.2)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.executemany(INSERT_ACCESS, rows)
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+    except (OSError, sqlite3.Error):
+        with _pending_lock:
+            state["failures"] += 1
+            pending = rows + state["rows"]
+            state["dropped"] += max(0, len(pending) - MAX_PENDING_ROWS)
+            state["rows"] = pending[:MAX_PENDING_ROWS]
+        logging.getLogger(__name__).warning("Access log flush failed; retained=%d dropped=%d",
+                                            len(state["rows"]), state["dropped"])
+    finally:
+        with _pending_lock:
+            state["flushing"] = False
+
+
+def _flush_at_exit():
+    for path in list(_buffers):
+        # Deleted test databases must not be recreated at interpreter exit.
+        if not Path(path).is_file():
+            continue
+        while True:
+            with _pending_lock:
+                state = _buffers[path]
+                before, failures = len(state["rows"]), state["failures"]
+            if not before:
+                break
+            flush_access(force=True, database=path)
+            with _pending_lock:
+                if len(state["rows"]) >= before or state["failures"] != failures:
+                    break
+
+
+atexit.register(_flush_at_exit)
+
 
 def should_log(path):
     if not (path.startswith("/api/v1/") or path in ("/help", "/who")):
@@ -27,22 +114,23 @@ def should_log(path):
 
 
 def write_access(status, duration_ms):
-    """在 after_request 里落一条访问记录；任何异常都不能影响正常响应。"""
+    """在 after_request 里记一条访问轨迹；任何异常都不能影响正常响应。"""
+    from backend.operations import in_maintenance
     path = request.path
-    if not should_log(path):
+    database = str(Path(current_app.config["DATABASE_PATH"]).resolve())
+    if not should_log(path) or in_maintenance(database):
         return
     user = getattr(g, "user", None) or {}
-    try:
-        db = get_db()
-        db.execute(
-            "INSERT INTO access_log(user_id,student_no,name,role,method,path,status,ip,"
-            "duration_ms,at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (user.get("id"), user.get("student_no"), user.get("name"), user.get("role"),
-             request.method, path, status, request.headers.get("X-Forwarded-For", request.remote_addr),
-             round(duration_ms, 1), stamp()))
-        db.commit()
-    except Exception as failure:  # noqa: BLE001 — 日志失败绝不能把业务请求带崩
-        current_app.logger.debug("access log write failed: %s", failure)
+    with _pending_lock:
+        state = _buffers.setdefault(database, {"rows": [], "last": 0.0, "flushing": False,
+                                               "failures": 0, "dropped": 0})
+        if len(state["rows"]) >= MAX_PENDING_ROWS:
+            state["dropped"] += 1
+        else:
+            state["rows"].append((user.get("id"), user.get("student_no"), user.get("name"), user.get("role"),
+                                  request.method, path, status, request.remote_addr,
+                                  round(duration_ms, 1), stamp()))
+    flush_access()
 
 
 def _filtered():
@@ -50,6 +138,8 @@ def _filtered():
     user = require_user()
     if user["role"] not in ("teacher", "admin"):
         raise ApiError(403, "FORBIDDEN", "Teacher or administrator required")
+    # 导出前先把内存里还没落库的记录刷进去，否则刚发生的访问查不到
+    flush_access(force=True)
     start, end = date_range()
     conditions, params = ["at>=?", "at<=?"], [start, end]
     number = request.args.get("student_no", "").strip()
@@ -127,4 +217,4 @@ def logs_summary():
     rows = db.execute("SELECT path,COUNT(*) n FROM access_log WHERE at>=? AND at<=? "
                       "GROUP BY path ORDER BY n DESC LIMIT 10", (start, end)).fetchall()
     return result({"from": start, "to": end, "requests": total, "users": people,
-                   "failed": failed, "top_paths": [{"path": row["path"], "count": row["n"]} for row in rows]})
+                   "failed": failed, "buffer": buffer_status(), "top_paths": [{"path": row["path"], "count": row["n"]} for row in rows]})

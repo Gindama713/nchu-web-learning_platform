@@ -75,6 +75,8 @@ export class GradingClient {
 
   // ---------- 教师：判分配置与测试集 ----------
   putProfile(versionId, values) { return this.write(`/experiment-versions/${versionId}/judge-profile`, 'PUT', values) }
+  profile(versionId) { return this.request(`/experiment-versions/${versionId}/judge-profile`).then(body => body.data) }
+  template(versionId) { return this.request(`/experiment-versions/${versionId}/grading-template`).then(body => body.data) }
   createSuite(versionId, casesText) {
     return this.write(`/experiment-versions/${versionId}/test-suites`, 'POST', casesPayload(casesText))
   }
@@ -95,8 +97,8 @@ export class GradingClient {
       { reference_file_id: referenceFileId, negative_file_id: negativeFileId },
       { 'Idempotency-Key': crypto.randomUUID() })
   }
-  validationDetail(validationId) {
-    return this.request(`/test-suite-validations/${validationId}`).then(body => body.data)
+  validationDetail(validationId, options = {}) {
+    return this.request(`/test-suite-validations/${validationId}`, options).then(body => body.data)
   }
   publishSuite(suiteId, validationId) {
     return this.write(`/test-suites/${suiteId}/publish`, 'POST', { validation_id: validationId })
@@ -119,7 +121,7 @@ export class GradingClient {
   submissionRuns(submissionId, page = 1) {
     return this.request(`/submissions/${submissionId}/runs?page=${page}&page_size=20`)
   }
-  runDetail(runId) { return this.request(`/grading-runs/${runId}`).then(body => body.data) }
+  runDetail(runId, options = {}) { return this.request(`/grading-runs/${runId}`,options).then(body => body.data) }
 
   // ---------- 教师班级视图与重评 ----------
   courseSubmissions(courseId, { experimentId = '', status = '', page = 1 } = {}) {
@@ -143,7 +145,9 @@ export function profilePayload(form) {
   if (typeof portSchema !== 'object' || portSchema === null || Array.isArray(portSchema)) {
     throw new Error('端口 port_schema 必须是 JSON 对象。')
   }
-  const componentList = String(form.componentsText || '').split(/[\s,]+/).filter(Boolean)
+  const componentText = String(form.componentsText || '').trim()
+  const componentList = (componentText.match(/Bit\s+Extender|Priority\s+Encoder|(?:AND|OR|NOT|NAND|NOR|XOR|XNOR)\s+Gate|[^\s,]+/g) || [])
+    .map(value => value.replace(/\s+/g, ' '))
   if (!componentList.length) throw new Error('请至少填写一个允许元件。')
   try { limits = JSON.parse(form.limitsText || '{}') } catch { throw new Error('限额 limits JSON 不合法。') }
   if (typeof limits !== 'object' || limits === null || Array.isArray(limits)) {

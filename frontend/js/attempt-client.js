@@ -2,8 +2,8 @@ import { QuestionClient } from './question-client.js'
 
 export class AttemptClient extends QuestionClient {
   constructor(user, fetcher = fetch) { super(user.id, fetcher); this.role = user.role }
-  async verifySession() {
-    const session = await super.verifySession()
+  async verifySession(options = {}) {
+    const session = await super.verifySession(options)
     if (session.user.role !== this.role) throw Object.assign(new Error('登录角色已变化，请重新加载。'), { status: 401 })
     return session
   }
@@ -38,6 +38,10 @@ export function answerPayload(items, values) {
     return { question_version_id: item.question_version_id, value }
   }) }
 }
+
+// Presence for the answer card, independent of whether the answer is correct.
+export const isAnswered = value => Array.isArray(value) ? value.length > 0
+  : value !== null && value !== undefined && String(value).trim() !== ''
 
 export function scorePayload(revision, drafts) {
   const items = drafts.filter(item => item.include).map(item => {

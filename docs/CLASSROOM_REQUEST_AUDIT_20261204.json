@@ -1,0 +1,625 @@
+{
+  "before": {
+    "baseline": true,
+    "browser": {
+      "triple_click_login": {
+        "GET /api/v1/auth/session": 1,
+        "POST /api/v1/auth/login": 3,
+        "GET /api/v1/courses?page_size=100": 3,
+        "GET /api/v1/notifications?page_size=100": 3,
+        "GET /api/v1/courses/2/attendance-tasks?page_size=100": 3,
+        "GET /api/v1/courses/2/leave-requests?page_size=100": 3,
+        "GET /api/v1/courses/2/polls?status=open&page_size=50": 3,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "switch_course_into_attendance": {
+        "GET /api/v1/courses/1/attendance-tasks?page_size=100": 2,
+        "GET /api/v1/courses/1/leave-requests?page_size=100": 2,
+        "GET /api/v1/courses/1/polls?status=open&page_size=50": 1,
+        "GET /api/v1/courses/1/attendance-records?page=1&page_size=100": 1,
+        "GET /api/v1/courses/1/polls?status=all&page_size=50": 1,
+        "GET /api/v1/courses/1/seat-swaps": 1,
+        "GET /api/v1/auth/session": 1,
+        "GET /api/v1/courses?page=1&page_size=100": 1,
+        "GET /api/v1/courses/2/analytics?dimension=knowledge": 1,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "lab_entry_and_idle_30s": {
+        "GET /api/v1/circuit-projects": 1,
+        "GET /api/v1/courses/1/polls?status=open&page_size=50": 1,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "errors": []
+    },
+    "scope": "Real browser request counts and real HTTP login chains, isolated synthetic DB. SQL-traced server adds overhead; not 150 browser processes.",
+    "sql_profile": {
+      "access_log_buffer": {
+        "dropped": 0,
+        "flush_failures": 0,
+        "pending": 0
+      },
+      "background_sql_by_verb": {
+        "BEGIN": 7,
+        "COMMIT": 7,
+        "INSERT": 33,
+        "PRAGMA": 15,
+        "UPDATE": 18
+      },
+      "paths": {
+        "/": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/api/v1/auth/login": {
+          "requests": 3,
+          "sql_max": 19,
+          "sql_total": 57
+        },
+        "/api/v1/auth/session": {
+          "requests": 2,
+          "sql_max": 5,
+          "sql_total": 5
+        },
+        "/api/v1/circuit-projects": {
+          "requests": 1,
+          "sql_max": 5,
+          "sql_total": 5
+        },
+        "/api/v1/courses": {
+          "requests": 4,
+          "sql_max": 6,
+          "sql_total": 24
+        },
+        "/api/v1/courses/1/attendance-records": {
+          "requests": 1,
+          "sql_max": 9,
+          "sql_total": 9
+        },
+        "/api/v1/courses/1/attendance-tasks": {
+          "requests": 2,
+          "sql_max": 9,
+          "sql_total": 18
+        },
+        "/api/v1/courses/1/leave-requests": {
+          "requests": 2,
+          "sql_max": 9,
+          "sql_total": 18
+        },
+        "/api/v1/courses/1/polls": {
+          "requests": 3,
+          "sql_max": 12,
+          "sql_total": 30
+        },
+        "/api/v1/courses/1/seat-swaps": {
+          "requests": 1,
+          "sql_max": 15,
+          "sql_total": 15
+        },
+        "/api/v1/courses/2/analytics": {
+          "requests": 1,
+          "sql_max": 25,
+          "sql_total": 25
+        },
+        "/api/v1/courses/2/attendance-tasks": {
+          "requests": 3,
+          "sql_max": 8,
+          "sql_total": 24
+        },
+        "/api/v1/courses/2/leave-requests": {
+          "requests": 3,
+          "sql_max": 9,
+          "sql_total": 27
+        },
+        "/api/v1/courses/2/polls": {
+          "requests": 3,
+          "sql_max": 9,
+          "sql_total": 27
+        },
+        "/api/v1/health": {
+          "requests": 1,
+          "sql_max": 7,
+          "sql_total": 7
+        },
+        "/api/v1/notifications": {
+          "requests": 3,
+          "sql_max": 6,
+          "sql_total": 18
+        },
+        "/api/v1/seat-swaps/incoming": {
+          "requests": 3,
+          "sql_max": 9,
+          "sql_total": 21
+        },
+        "/assets/analytics-client-CPEo5FD5.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/analytics-view-BrIjZhXh.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/attempt-client-CNjzUhYv.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/charts-C8hHF-Ul.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/circuit-sim-DII8Nzm-.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/digital-lab-view-3mj6Qt3W.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/index-CVxmvsPP.css": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/index-CfGlpH3O.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/question-client-o28jUO77.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/wiring-sim-C4Ct_a9i.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        }
+      }
+    }
+  },
+  "after": {
+    "baseline": false,
+    "browser": {
+      "triple_click_login": {
+        "GET /api/v1/auth/session": 1,
+        "POST /api/v1/auth/login": 1,
+        "GET /api/v1/courses?page_size=100": 1,
+        "GET /api/v1/notifications?page_size=100": 1,
+        "GET /api/v1/courses/2/attendance-tasks?page_size=100": 1,
+        "GET /api/v1/courses/2/leave-requests?page_size=100": 1,
+        "GET /api/v1/courses/2/polls?status=open&page_size=50": 1,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "switch_course_into_attendance": {
+        "GET /api/v1/courses/1/attendance-tasks?page_size=100": 1,
+        "GET /api/v1/courses/1/leave-requests?page_size=100": 1,
+        "GET /api/v1/courses/1/attendance-records?page=1&page_size=100": 1,
+        "GET /api/v1/courses/1/polls?status=all&page_size=50": 1,
+        "GET /api/v1/courses/1/polls?status=open&page_size=50": 1,
+        "GET /api/v1/courses/1/seat-swaps": 1,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "lab_entry_and_idle_30s": {
+        "GET /api/v1/circuit-projects": 1,
+        "GET /api/v1/courses/1/polls?status=open&page_size=50": 1,
+        "GET /api/v1/seat-swaps/incoming": 1
+      },
+      "errors": [],
+      "analysis_runs_without_expanding": 0,
+      "analysis_runs_after_expanding": 1,
+      "other_tabs": {
+        "教学内容": {
+          "GET /api/v1/auth/session": 5,
+          "GET /api/v1/courses?page=1&page_size=100": 5,
+          "GET /api/v1/courses/2/chapters?page=1&page_size=100": 2,
+          "GET /api/v1/courses/2/knowledge-points?page=1&page_size=20": 1,
+          "GET /api/v1/courses/2/knowledge-graph": 1,
+          "GET /api/v1/courses/2/preparations?page=1&page_size=20": 1,
+          "GET /api/v1/courses/2/resources?page=1&page_size=20": 1,
+          "GET /api/v1/courses/2/knowledge-points?page=1&page_size=100": 1
+        },
+        "测评与练习": {
+          "GET /api/v1/auth/session": 7,
+          "GET /api/v1/courses?page=1&page_size=100": 6,
+          "GET /api/v1/courses/2/papers?page=1&page_size=100": 1,
+          "GET /api/v1/courses/2/attempts?page=1&page_size=20": 1,
+          "GET /api/v1/courses/2/knowledge-points?page=1&page_size=100": 2,
+          "GET /api/v1/courses/2/questions?page=1&page_size=20": 2,
+          "GET /api/v1/courses/2/recommendations?limit=5": 1,
+          "GET /api/v1/courses/2/papers?page=1&page_size=20": 1,
+          "GET /api/v1/courses/2/quizzes?page=1&page_size=20": 1
+        }
+      },
+      "triple_click_register": {
+        "GET /api/v1/auth/session": 1,
+        "POST /api/v1/auth/register": 1,
+        "POST /api/v1/auth/login": 1,
+        "GET /api/v1/courses?page_size=100": 1,
+        "GET /api/v1/notifications?page_size=100": 1
+      }
+    },
+    "scope": "Real browser request counts and real HTTP login chains, isolated synthetic DB. SQL-traced server adds overhead; not 150 browser processes.",
+    "mixed_login": {
+      "students": 150,
+      "requests": 1200,
+      "failures": 0,
+      "elapsed_seconds": 4.62,
+      "login_p95_ms": 1748.73,
+      "flow_p95_ms": 4585.34,
+      "paths": {
+        "POST /api/v1/auth/login": 150,
+        "GET /api/v1/courses?page_size=100": 150,
+        "GET /api/v1/notifications?page_size=100": 150,
+        "GET /api/v1/courses/1/attendance-tasks?page_size=100": 150,
+        "GET /api/v1/courses/1/leave-requests?page_size=100": 150,
+        "GET /api/v1/courses/1/polls?status=open&page_size=50": 150,
+        "GET /api/v1/seat-swaps/incoming": 150,
+        "GET /api/v1/circuit-projects": 150
+      },
+      "errors": []
+    },
+    "sql_profile": {
+      "access_log_buffer": {
+        "dropped": 0,
+        "flush_failures": 0,
+        "pending": 51
+      },
+      "background_sql_by_verb": {
+        "BEGIN": 10,
+        "COMMIT": 10,
+        "INSERT": 17,
+        "PRAGMA": 19,
+        "UPDATE": 24
+      },
+      "paths": {
+        "/": {
+          "requests": 2,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/api/v1/auth/login": {
+          "requests": 152,
+          "sql_max": 19,
+          "sql_total": 2888
+        },
+        "/api/v1/auth/register": {
+          "requests": 1,
+          "sql_max": 10,
+          "sql_total": 10
+        },
+        "/api/v1/auth/session": {
+          "requests": 15,
+          "sql_max": 5,
+          "sql_total": 65
+        },
+        "/api/v1/circuit-projects": {
+          "requests": 151,
+          "sql_max": 207,
+          "sql_total": 957
+        },
+        "/api/v1/courses": {
+          "requests": 164,
+          "sql_max": 208,
+          "sql_total": 1186
+        },
+        "/api/v1/courses/1/attendance-records": {
+          "requests": 2,
+          "sql_max": 9,
+          "sql_total": 18
+        },
+        "/api/v1/courses/1/attendance-tasks": {
+          "requests": 152,
+          "sql_max": 211,
+          "sql_total": 1573
+        },
+        "/api/v1/courses/1/leave-requests": {
+          "requests": 152,
+          "sql_max": 9,
+          "sql_total": 1368
+        },
+        "/api/v1/courses/1/polls": {
+          "requests": 154,
+          "sql_max": 211,
+          "sql_total": 1591
+        },
+        "/api/v1/courses/1/seat-swaps": {
+          "requests": 2,
+          "sql_max": 15,
+          "sql_total": 30
+        },
+        "/api/v1/courses/2/analytics": {
+          "requests": 1,
+          "sql_max": 25,
+          "sql_total": 25
+        },
+        "/api/v1/courses/2/attempts": {
+          "requests": 1,
+          "sql_max": 14,
+          "sql_total": 14
+        },
+        "/api/v1/courses/2/attendance-tasks": {
+          "requests": 1,
+          "sql_max": 8,
+          "sql_total": 8
+        },
+        "/api/v1/courses/2/chapters": {
+          "requests": 2,
+          "sql_max": 16,
+          "sql_total": 32
+        },
+        "/api/v1/courses/2/knowledge-graph": {
+          "requests": 1,
+          "sql_max": 15,
+          "sql_total": 15
+        },
+        "/api/v1/courses/2/knowledge-points": {
+          "requests": 4,
+          "sql_max": 16,
+          "sql_total": 64
+        },
+        "/api/v1/courses/2/leave-requests": {
+          "requests": 1,
+          "sql_max": 9,
+          "sql_total": 9
+        },
+        "/api/v1/courses/2/papers": {
+          "requests": 2,
+          "sql_max": 13,
+          "sql_total": 26
+        },
+        "/api/v1/courses/2/polls": {
+          "requests": 1,
+          "sql_max": 9,
+          "sql_total": 9
+        },
+        "/api/v1/courses/2/preparations": {
+          "requests": 1,
+          "sql_max": 9,
+          "sql_total": 9
+        },
+        "/api/v1/courses/2/questions": {
+          "requests": 2,
+          "sql_max": 12,
+          "sql_total": 24
+        },
+        "/api/v1/courses/2/quizzes": {
+          "requests": 1,
+          "sql_max": 13,
+          "sql_total": 13
+        },
+        "/api/v1/courses/2/recommendations": {
+          "requests": 1,
+          "sql_max": 37,
+          "sql_total": 37
+        },
+        "/api/v1/courses/2/resources": {
+          "requests": 1,
+          "sql_max": 9,
+          "sql_total": 9
+        },
+        "/api/v1/health": {
+          "requests": 1,
+          "sql_max": 7,
+          "sql_total": 7
+        },
+        "/api/v1/notifications": {
+          "requests": 152,
+          "sql_max": 208,
+          "sql_total": 1114
+        },
+        "/api/v1/seat-swaps/incoming": {
+          "requests": 153,
+          "sql_max": 208,
+          "sql_total": 1120
+        },
+        "/assets/analytics-client-CPEo5FD5.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/analytics-view-COUKcoka.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/attempt-client-CNjzUhYv.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/attempt-view-Bs1b3P3j.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/charts-Bmeeo4ME.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/circuit-sim-DII8Nzm-.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/digital-lab-view-Blb3mp6G.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/index-BWKabNGk.js": {
+          "requests": 2,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/index-CVxmvsPP.css": {
+          "requests": 2,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/knowledge-client-Cm5NSKvR.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/knowledge-graph-view-C40tQxCg.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/knowledge-view-bliXmPCW.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/paper-time-DGf-vRBk.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/paper-view-BH_2TIOS.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/practice-view-yJB4EBjh.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/preparation-view-DIxVqMsI.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/qa-view-CUwuw2OE.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/question-client-o28jUO77.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/question-view-3TRzJOJP.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/recommendation-view-CM9N9Ltb.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/resource-view-DdwG1_-Q.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/assets/wiring-sim-C4Ct_a9i.js": {
+          "requests": 1,
+          "sql_max": 0,
+          "sql_total": 0
+        }
+      }
+    }
+  },
+  "keepalive_before": {
+    "baseline": true,
+    "keepalive": {
+      "connections": 600,
+      "ok": 510,
+      "failures": 90,
+      "held_until_all_requests_complete": true,
+      "deadline_seconds": 15,
+      "elapsed_seconds": 15.2,
+      "p95_ms": 861.79
+    },
+    "scope": "HTTP/1.1 held keep-alive socket capacity probe; not 150 actual graphical browsers.",
+    "sql_profile": {
+      "access_log_buffer": {
+        "dropped": 0,
+        "flush_failures": 0,
+        "pending": 0
+      },
+      "background_sql_by_verb": {
+        "BEGIN": 3,
+        "COMMIT": 3,
+        "PRAGMA": 9,
+        "UPDATE": 9
+      },
+      "paths": {
+        "/": {
+          "requests": 600,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/api/v1/health": {
+          "requests": 1,
+          "sql_max": 7,
+          "sql_total": 7
+        }
+      }
+    }
+  },
+  "keepalive_after": {
+    "baseline": false,
+    "keepalive": {
+      "connections": 600,
+      "ok": 600,
+      "failures": 0,
+      "held_until_all_requests_complete": true,
+      "deadline_seconds": 15,
+      "elapsed_seconds": 12.09,
+      "p95_ms": 11910.32
+    },
+    "scope": "HTTP/1.1 held keep-alive socket capacity probe; not 150 actual graphical browsers.",
+    "sql_profile": {
+      "access_log_buffer": {
+        "dropped": 0,
+        "flush_failures": 0,
+        "pending": 0
+      },
+      "background_sql_by_verb": {
+        "BEGIN": 2,
+        "COMMIT": 2,
+        "PRAGMA": 7,
+        "UPDATE": 6
+      },
+      "paths": {
+        "/": {
+          "requests": 600,
+          "sql_max": 0,
+          "sql_total": 0
+        },
+        "/api/v1/health": {
+          "requests": 1,
+          "sql_max": 7,
+          "sql_total": 7
+        }
+      }
+    }
+  },
+  "validation": {
+    "frontend_tests": 322,
+    "backend_related_tests": 24,
+    "chrome_guided_steps": 45,
+    "edge_guided_steps": 45,
+    "lint_docs_build": "passed",
+    "gzip_assets_checked": 32
+  },
+  "scope": "Isolated synthetic course DBs; one real Chrome request trace, 150 concurrent serial HTTP login chains, and a separate 600-held-socket capacity probe. SQL tracing affects latency. Not 150 graphical browsers or production acceptance.",
+  "frontend_utf8_snapshot_bytes": {
+    "counter": 1597,
+    "ram": 1468,
+    "cpu": 4011
+  }
+}

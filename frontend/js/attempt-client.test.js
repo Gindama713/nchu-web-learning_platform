@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AttemptClient, answerPayload, scorePayload } from './attempt-client.js'
+import { AttemptClient, answerPayload, isAnswered, scorePayload } from './attempt-client.js'
+
+test('answer card counts false and zero, but not blank text or empty multiple selections', () => {
+  for (const value of [false, true, 0, '0', ['A'], '说明']) assert.equal(isAnswered(value), true)
+  for (const value of [null, undefined, '', '  ', []]) assert.equal(isAnswered(value), false)
+})
 
 test('five answer types preserve false, blank numeric and selected keys', () => {
   const items = ['single', 'multiple', 'boolean', 'numeric', 'short'].map((type, index) => ({ type, question_version_id: index + 1 }))
