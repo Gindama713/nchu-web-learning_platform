@@ -478,8 +478,9 @@ export const PreparationView = {
         ? h('ul', { class: 'rows' }, items.value.map(item => h('li', { key: item.id }, [
           h('div', [
             h('strong', item.title),
-            h('span', ` · ${statusText(item)} · ${scheduleText(item)}`),
-            teacher() && h('span', ` · 关联 ${linkCount(item)}`),
+            h('span', { class: ['preparation-status', item.status] }, statusText(item)),
+            h('span', { class: 'preparation-schedule-text' }, scheduleText(item)),
+            teacher() && h('span', { class: 'preparation-link-text' }, `关联 ${linkCount(item)}`),
           ]),
           !teacher() && quizCell(item),
           teacher() && teacherActions(item),

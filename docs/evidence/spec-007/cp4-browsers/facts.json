@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-01",
+  "executor": "罗浩铭（AI 协助本地复核）",
+  "environment": {
+    "os": "Windows 11",
+    "frontend": "http://127.0.0.1:5173/",
+    "backend": "http://127.0.0.1:5000/api/v1",
+    "local_head": "c94e0236db2f2fa686df70ee2559ea1afc145e8e",
+    "origin_develop": "606890c4b8e8d6ec6c35b861419f5785f62b5fc9",
+    "browsers": [
+      { "role": "教师实例（含旧 revision 标签页）", "engine": "Microsoft Edge", "version": "158.0.4370.45", "cdp_port": 9333 },
+      { "role": "学生实例", "engine": "Microsoft Edge", "version": "158.0.4370.45", "cdp_port": 9334 }
+    ],
+    "browser_limit": "本机未安装 Chrome/Chromium；本次为两个独立 Edge profile 实例，不是 Chrome×Edge 双引擎验收。"
+  },
+  "scenes": {
+    "teacherStepBefore": "第 0 步 · revision 0 · 进行中",
+    "teacherStep": "第 1 步 · revision 1 · 进行中",
+    "studentFollow": "第 1 步 · revision 1 · 进行中",
+    "refreshRestore": "第 1 步 · revision 1 · 进行中",
+    "staleRevision": "第 1 步 · revision 1 · 进行中",
+    "latestRevision": "第 2 步 · revision 2 · 进行中",
+    "conflictMessage": "演示已被推进（当前第 ? 步），正在同步最新状态",
+    "conflictHttp": {
+      "session_id": 73,
+      "current_revision": 2,
+      "provided_revision": 1,
+      "status": 409,
+      "code": "REVISION_CONFLICT",
+      "details": { "current": 2, "provided": 1 }
+    },
+    "stats": "统计课程=计算机组成原理 · 课堂点到（第10周）；应做人数 964；完成人数 4；完成率 0.41%；提交次数 10"
+  },
+  "screenshots": [
+    "spec-007/cp4-browsers/teacher-step.png",
+    "spec-007/cp4-browsers/student-follow.png",
+    "spec-017/cp4-browsers/student-refresh-restore.png",
+    "spec-017/cp4-browsers/revision-conflict.png",
+    "spec-004/cp4-browsers/preparation-published.png",
+    "spec-010c/cp4-browsers/wiring-stats-snapshot.png"
+  ],
+  "results": [
+    { "name": "教师单步推进", "ok": true, "detail": "第 1 步 · revision 1 · 进行中" },
+    { "name": "学生页跟随教师 revision", "ok": true, "detail": "第 1 步 · revision 1 · 进行中" },
+    { "name": "刷新恢复同一 revision", "ok": true, "detail": "第 1 步 · revision 1 · 进行中" },
+    { "name": "旧 revision 提交返回冲突", "ok": true, "detail": "演示已被推进（当前第 ? 步），正在同步最新状态" },
+    { "name": "010C 统计快照可查询", "ok": true, "detail": "应做人数 964 / 完成人数 4 / 完成率 0.41% / 提交次数 10" }
+  ]
+}

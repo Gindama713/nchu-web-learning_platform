@@ -18,3 +18,51 @@
 .wiring-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .wiring-clock table { max-width: 280px; }
 .wiring-submitted p { margin: 4px 0; }
+
+/* 视觉优化：连线实验室按「选择区 / 操作区 / 结果区」分层，表格增加可读性。 */
+.wiring-module.card {
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+.wiring-course, .wiring-version {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.wiring-detail {
+  border-top: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-2) 0%, #fff 100%);
+}
+.wiring-block {
+  border-radius: 12px;
+  border-color: var(--line-strong);
+  background: var(--surface-1, #fff);
+  box-shadow: var(--shadow-soft);
+}
+.wiring-block h4 { color: var(--primary); }
+.wiring-parts th, .wiring-wires th, .wiring-history th,
+.wiring-results th, .wiring-errors th, .wiring-io-table th, .wiring-head th {
+  color: var(--primary);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+.wiring-parts tr:hover td, .wiring-wires tr:hover td,
+.wiring-history tr:hover td, .wiring-results tr:hover td { background: var(--surface-2); }
+.wiring-error, .wiring-notice {
+  padding: 9px 12px; border-radius: 10px; border-left-width: 3px;
+}
+.wiring-error { color: var(--danger); background: var(--danger-soft); border: 1px solid #f0b8b0; }
+.wiring-notice { color: var(--success); background: var(--success-soft); border: 1px solid #b7ddc2; }
+.wiring-clock {
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.wiring-clock button { padding: 7px 14px; }
+@media (max-width: 720px) {
+  .wiring-detail { padding: 12px; }
+  .wiring-block { padding: 12px; }
+}

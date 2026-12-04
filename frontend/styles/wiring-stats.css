@@ -17,3 +17,74 @@
 .wiring-stats-scroll caption { text-align: left; font-weight: 500; margin-bottom: 12px; }
 .wiring-stats-scroll th, .wiring-stats-scroll td { padding: 10px; text-align: left; border-bottom: 1px solid var(--line); min-width: 90px; }
 .wiring-stats-scroll th:first-child, .wiring-stats-scroll td:first-child { min-width: 240px; }
+
+/* 视觉优化：筛选条、指标卡、明细表分区更清楚。 */
+.wiring-stats.card {
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+.wiring-stats-filters {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-2) 0%, #fff 100%);
+}
+.wiring-stats-restore {
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.wiring-stats-report {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-1, #fff);
+  box-shadow: var(--shadow-soft);
+}
+.wiring-stats-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  max-width: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.wiring-stats-metrics dt,
+.wiring-stats-metrics dd {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.wiring-stats-metrics dt {
+  color: var(--muted);
+  font-size: .86rem;
+  border-right: 1px solid var(--line);
+}
+.wiring-stats-metrics dd {
+  color: var(--primary);
+  font-size: 1.35rem;
+  font-weight: 600;
+  background: #fff;
+}
+.wiring-stats-metrics dt:nth-last-of-type(1),
+.wiring-stats-metrics dd:nth-last-of-type(1) { border-bottom: 0; }
+.wiring-stats-scroll {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-1, #fff);
+}
+.wiring-stats-scroll table { border-collapse: separate; border-spacing: 0; }
+.wiring-stats-scroll th {
+  color: var(--primary);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.wiring-stats-scroll th, .wiring-stats-scroll td { border-bottom: 1px solid var(--line); }
+@media (max-width: 720px) {
+  .wiring-stats-filters, .wiring-stats-report, .wiring-stats-scroll { padding: 12px; }
+  .wiring-stats-metrics { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .wiring-stats-metrics dt, .wiring-stats-metrics dd { padding: 10px 12px; }
+  .wiring-stats-metrics dd { font-size: 1.15rem; }
+}

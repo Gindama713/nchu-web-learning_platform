@@ -37,3 +37,64 @@
 .demo-session-detail-head .demo-meta { margin-left: 0; }
 .demo-session-detail .demo-canvas { margin-top: 0; }
 .demo-session-detail .demo-message { margin: 0; }
+
+/* 视觉优化：演示台做成「状态条 + 画布」两级层级，记录列表改成可扫读卡片。 */
+.demo-card.card {
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+.demo-stage {
+  border-radius: 16px;
+  border-color: var(--line-strong);
+  padding: 18px;
+  background: linear-gradient(180deg, var(--surface-2) 0%, #fff 100%);
+  box-shadow: inset 0 1px 0 #fff;
+}
+.demo-stage-head > div:first-child {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.demo-stage-head strong {
+  font-size: 1.12rem; font-weight: 600;
+}
+.demo-meta {
+  padding: 3px 10px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.demo-actions button { padding: 8px 14px; }
+.demo-canvas {
+  position: relative;
+  border-radius: 12px;
+  border-color: var(--line);
+  background-color: #fff;
+  background-image:
+    linear-gradient(90deg, rgb(63 78 168 / 5%) 1px, transparent 1px),
+    linear-gradient(rgb(63 78 168 / 5%) 1px, transparent 1px);
+  background-size: 22px 22px;
+  box-shadow: inset 0 1px 3px rgb(27 35 56 / 6%);
+}
+.demo-message {
+  padding: 9px 12px 9px 14px;
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.demo-alert, .demo-notice { border-left-width: 3px; border-radius: 10px; }
+.demo-card .rows > li.demo-session-item {
+  padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-1, #fff);
+  box-shadow: var(--shadow-soft);
+}
+.demo-session-row { width: 100%; }
+.demo-session-row strong { font-weight: 600; }
+.demo-session-row .demo-meta { background: var(--surface-2); }
+.demo-placeholder {
+  padding: 24px; border: 1px dashed var(--line-strong); border-radius: 12px;
+  background: var(--surface-2); color: var(--muted); text-align: center;
+}
+@media (max-width: 720px) {
+  .demo-stage { padding: 14px; }
+  .demo-actions { width: 100%; }
+  .demo-actions button { flex: 1 1 auto; }
+}
